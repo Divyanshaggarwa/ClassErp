@@ -1,0 +1,227 @@
+"use client";
+import { useEffect, useState, useCallback } from "react";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import type { Student } from "@/types/db";
+
+export default function StudentDashboard() {
+  const [me, setMe] = useState<Student | null>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
+  
+  const [passkey, setPasskey] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [timeLeft, setTimeLeft] = useState<{ [key: string]: string }>({});
+
+  const fetchData = useCallback(async () => {
+    const { data: { user } } = await supabaseBrowser.auth.getUser();
+    if (!user) return;
+    
+    const { data: student } = await supabaseBrowser.from("students").select("*").eq("auth_user_id", user.id).single();
+    setMe(student);
+
+    const { data: att } = await supabaseBrowser
+      .from("attendance")
+      .select("*, sessions(started_at, subjects(name, code))")
+      .eq("student_id", student.id)
+      .order('marked_at', { ascending: false });
+    if (att) setHistory(att);
+
+    const { data: liveData } = await supabaseBrowser
+      .from("sessions")
+      .select("*, subjects(name, code)")
+      .eq("status", "live")
+      .order("started_at", { ascending: false });
+    
+    // STRICT FILTER: Do not show if ends_at is in the past
+    const validSessions = (liveData || []).filter(s => new Date(s.ends_at) > new Date());
+    setActiveSessions(validSessions);
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  // Unique channel for real-time updates
+  useEffect(() => {
+    const channelId = `student-dashboard-${Math.random().toString(36).substring(7)}`;
+    const channel = supabaseBrowser.channel(channelId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchData())
+      .subscribe();
+    return () => { supabaseBrowser.removeChannel(channel); };
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (activeSessions.length === 0) return;
+    const interval = setInterval(() => {
+      const newTimes: { [key: string]: string } = {};
+      activeSessions.forEach(s => {
+        const diff = new Date(s.ends_at).getTime() - new Date().getTime();
+        if (diff <= 0) {
+          newTimes[s.id] = "00:00";
+        } else {
+          const mins = Math.floor(diff / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          newTimes[s.id] = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+      });
+      setTimeLeft(newTimes);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeSessions]);
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null); setSuccess(null); setSubmitting(true);
+
+    try {
+      const res = await fetch("/api/sessions/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passkey }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      
+      setSuccess("Attendance marked!");
+      setPasskey("");
+      fetchData();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
+
+  const totalSessions = history.length;
+  const presentSessions = history.filter(h => h.status === "present" || h.status === "late").length;
+  const percent = totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 0;
+
+  return (
+    <div className="flex flex-col gap-6 animate-in fade-in duration-500">
+      <div>
+        <h1 className="text-[28px] font-semibold text-text tracking-tight">Welcome, {me.full_name.split(' ')[0]}</h1>
+        <p className="text-base text-text-muted mt-1">Mark your attendance and view your history.</p>
+      </div>
+
+      {/* Live Sessions (Gentle gradient highlight) */}
+      {activeSessions.map((activeSession) => {
+        const alreadyMarked = history.some(h => h.session_id === activeSession.id);
+        return (
+          <div key={activeSession.id} className="bg-gradient-to-r from-indigo-500/10 via-primary/5 to-transparent border border-primary/20 rounded-2xl p-5 shadow-sm relative overflow-hidden">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4 relative z-10">
+              <div className="flex flex-col gap-1.5 w-full md:w-auto">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-semibold shadow-sm">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE NOW
+                  </span>
+                  <span className="text-sm text-text-muted">{activeSession.subjects?.code}</span>
+                  <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">{timeLeft[activeSession.id] || "..."} left</span>
+                </div>
+                <h2 className="text-[22px] font-semibold text-text">{activeSession.subjects?.name}</h2>
+              </div>
+
+              <div className="w-full md:w-auto bg-surface p-3 rounded-xl border border-primary/10 shadow-sm">
+                {alreadyMarked ? (
+                  <div className="flex items-center gap-2 text-emerald-600 text-sm font-medium px-4 py-1">
+                    <span className="material-symbols-outlined text-[20px]">check_circle</span> Recorded
+                  </div>
+                ) : (
+                  <form onSubmit={handleJoin} className="flex flex-col sm:flex-row items-center gap-2">
+                    <input 
+                      value={passkey} 
+                      onChange={e => setPasskey(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="0 0 0 0 0 0"
+                      className="w-full sm:w-[180px] h-10 text-center font-mono text-[18px] tracking-[0.2em] rounded-lg bg-surface-subtle border border-border focus:outline-none focus:border-primary text-text font-semibold"
+                      maxLength={6}
+                      required
+                    />
+                    <button type="submit" disabled={submitting || passkey.length < 6} className="w-full sm:w-auto h-10 px-6 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-all disabled:opacity-60">
+                      {submitting ? "..." : "Submit"}
+                    </button>
+                  </form>
+                )}
+                {error && <div className="text-danger text-xs mt-2 text-center font-medium">{error}</div>}
+                {success && <div className="text-emerald-500 text-xs mt-2 text-center font-medium">{success}</div>}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="bg-surface rounded-xl border border-border shadow-sm p-5 flex items-center justify-between">
+          <div>
+            <span className="text-xs uppercase tracking-wider font-semibold text-text-muted mb-1.5 block">Overall Attendance</span>
+            <span className={`text-[32px] font-semibold leading-none ${percent >= 75 ? 'text-emerald-500' : 'text-danger'}`}>{percent}%</span>
+            <span className="text-sm text-text-muted mt-1.5 block">Target: 75%</span>
+          </div>
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${percent >= 75 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-danger/10 text-danger'}`}>
+            <span className="material-symbols-outlined text-[24px]">percent</span>
+          </div>
+        </div>
+
+        <div className="bg-surface rounded-xl border border-border shadow-sm p-5 flex items-center justify-between">
+          <div>
+            <span className="text-xs uppercase tracking-wider font-semibold text-text-muted mb-1.5 block">Total Attended</span>
+            <span className="text-[32px] font-semibold leading-none text-text">{presentSessions} <span className="text-[16px] text-text-muted">/ {totalSessions}</span></span>
+            <span className="text-sm text-text-muted mt-1.5 block">Sessions marked</span>
+          </div>
+          <div className="w-12 h-12 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center">
+            <span className="material-symbols-outlined text-[24px]">history_edu</span>
+          </div>
+        </div>
+      </div>
+
+      {/* History (Colored Subject Names) */}
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[20px] font-semibold text-text">Session History</h2>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          {history.length === 0 ? (
+            <div className="p-10 rounded-2xl border border-border border-dashed bg-surface flex flex-col items-center justify-center text-center">
+              <span className="material-symbols-outlined text-[32px] text-text-muted mb-3 opacity-50">receipt_long</span>
+              <p className="text-base text-text-muted">No records found.</p>
+            </div>
+          ) : (
+            history.map((record) => {
+              const date = new Date(record.sessions?.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+              return (
+                <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-surface border border-border shadow-sm">
+                  <div className="flex items-center gap-4">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                      record.status === "present" ? "bg-emerald-500/10 text-emerald-500" : 
+                      record.status === "late" ? "bg-amber-500/10 text-amber-500" : 
+                      "bg-danger/10 text-danger"
+                    }`}>
+                      <span className="material-symbols-outlined text-[22px]">
+                        {record.status === "present" ? "check_circle" : record.status === "late" ? "schedule" : "cancel"}
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-base font-medium text-primary dark:text-primary-dark">{record.sessions?.subjects?.name}</h3>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-sm text-text-muted">{date}</span>
+                        <span className="w-1 h-1 rounded-full bg-border"></span>
+                        <span className="text-sm font-mono text-text-muted">{record.sessions?.subjects?.code}</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="self-end sm:self-auto">
+                    {record.status === "present" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present</span>}
+                    {record.status === "late" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Late</span>}
+                    {record.status === "absent" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-danger/10 text-danger text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-danger"></span> Absent</span>}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

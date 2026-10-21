@@ -1,0 +1,198 @@
+"use client";
+import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { supabaseBrowser } from "@/lib/supabase/client";
+
+export default function CRHistoryPage() {
+  const router = useRouter();
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [resumingId, setResumingId] = useState<string | null>(null);
+
+  // PDF Modal State
+  const [pdfSessionId, setPdfSessionId] = useState<string | null>(null);
+  const [selectedFields, setSelectedFields] = useState<string[]>(['roll', 'name', 'erp', 'status']);
+
+  const availableFields = [
+    { id: 'roll', label: 'Roll No' },
+    { id: 'name', label: 'Student Name' },
+    { id: 'erp', label: 'ERP ID' },
+    { id: 'status', label: 'Attendance Status' },
+    { id: 'email', label: 'Personal Email' },
+    { id: 'mobile', label: 'Mobile Number' },
+    { id: 'father', label: 'Father\'s Name' },
+    { id: 'univ_roll', label: 'University Roll' },
+  ];
+
+  const fetchSessions = useCallback(async () => {
+    const { data } = await supabaseBrowser
+      .from("sessions")
+      .select("*, subjects(name, code)")
+      .order("started_at", { ascending: false });
+    if (data) setSessions(data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { fetchSessions(); }, [fetchSessions]);
+
+  const handleResume = async (sessionId: string) => {
+    setResumingId(sessionId);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resume" }),
+      });
+      if (res.ok) router.push(`/cr/live/${sessionId}`);
+      else alert("Failed to resume session.");
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setResumingId(null);
+    }
+  };
+
+  const toggleField = (fieldId: string) => {
+    setSelectedFields(prev => 
+      prev.includes(fieldId) 
+        ? prev.filter(f => f !== fieldId) 
+        : [...prev, fieldId]
+    );
+  };
+
+  const handleDownloadPdf = () => {
+    if (!pdfSessionId || selectedFields.length === 0) return;
+    const fieldsQuery = selectedFields.join(',');
+    // Open PDF in new tab, triggering download
+    window.open(`/api/pdf/${pdfSessionId}?fields=${fieldsQuery}`, '_blank');
+    setPdfSessionId(null); // Close modal
+  };
+
+  if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
+
+  return (
+    <div className="flex flex-col gap-6 animate-in fade-in duration-500">
+      <div>
+        <h1 className="text-[28px] font-semibold text-text tracking-tight">Session History</h1>
+        <p className="text-base text-text-muted mt-1">View, resume, or export past attendance reports.</p>
+      </div>
+
+      <div className="w-full rounded-xl bg-surface border border-border shadow-sm overflow-hidden flex flex-col">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="bg-surface-subtle/50 text-xs uppercase text-text-muted tracking-wider border-b border-border/60">
+                <th className="px-5 py-3 font-semibold">Date & Time</th>
+                <th className="px-5 py-3 font-semibold">Subject</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/40">
+              {sessions.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-text-muted text-sm">No sessions recorded yet.</td>
+                </tr>
+              ) : (
+                sessions.map((session) => (
+                  <tr key={session.id} className="hover:bg-surface-subtle/30 transition-colors">
+                    <td className="px-5 py-4 text-sm text-text-muted">
+                      {new Date(session.started_at).toLocaleDateString([], { month: 'short', day: 'numeric' })} 
+                      <span className="text-[11px] ml-1 opacity-70">
+                        {new Date(session.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="text-sm font-medium text-primary dark:text-primary-dark">{session.subjects?.name}</div>
+                      <div className="text-[11px] font-mono text-text-muted mt-0.5">{session.subjects?.code}</div>
+                    </td>
+                    <td className="px-5 py-4">
+                      {session.status === 'live' ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-xs font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-subtle text-text-muted text-xs border border-border/60">
+                          Ended
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-4 text-right flex items-center justify-end gap-2">
+                      {session.status === 'live' ? (
+                        <button onClick={() => router.push(`/cr/live/${session.id}`)} className="h-8 px-3.5 rounded-md bg-primary text-on-primary text-xs font-medium hover:bg-primary-container transition-colors">Go to Board</button>
+                      ) : (
+                        <>
+                          <button 
+                            onClick={() => handleResume(session.id)} 
+                            disabled={resumingId === session.id}
+                            className="h-8 px-3.5 rounded-md bg-primary/10 text-primary text-xs font-medium hover:bg-primary/20 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                          >
+                            {resumingId === session.id ? (
+                              <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
+                            ) : (
+                              <span className="material-symbols-outlined text-[14px]">play_circle</span>
+                            )}
+                            Resume
+                          </button>
+                          {/* THIS BUTTON OPENS THE MODAL */}
+                          <button 
+                            onClick={() => setPdfSessionId(session.id)} 
+                            className="h-8 px-3.5 rounded-md text-text-muted hover:bg-surface-container text-xs font-medium transition-colors border border-border bg-surface shadow-sm flex items-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> Export PDF
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* PDF Customization Modal */}
+      {pdfSessionId && (
+        <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden">
+            <div className="p-5 border-b border-border/60 flex items-center justify-between bg-surface/50">
+              <div>
+                <h3 className="text-[18px] font-semibold text-text">Customize PDF Report</h3>
+                <p className="text-xs text-text-muted mt-0.5">Select the columns to include for present students.</p>
+              </div>
+              <button onClick={() => setPdfSessionId(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-subtle transition-colors">
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            
+            <div className="p-5 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+              {availableFields.map(field => (
+                <label key={field.id} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-surface-subtle cursor-pointer transition-colors border border-transparent hover:border-border/50">
+                  <input 
+                    type="checkbox" 
+                    checked={selectedFields.includes(field.id)}
+                    onChange={() => toggleField(field.id)}
+                    className="w-4 h-4 text-primary bg-surface border-border rounded focus:ring-primary focus:ring-2"
+                  />
+                  <span className="text-sm font-medium text-text">{field.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="p-5 border-t border-border/60 bg-surface-subtle/30 flex justify-end gap-3">
+              <button onClick={() => setPdfSessionId(null)} className="h-9 px-4 rounded-lg border border-border bg-surface text-text text-sm font-medium hover:bg-surface-subtle transition-colors">Cancel</button>
+              <button 
+                onClick={handleDownloadPdf} 
+                disabled={selectedFields.length === 0}
+                className="h-9 px-5 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">download</span> Download PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
