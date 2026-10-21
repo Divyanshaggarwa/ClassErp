@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { path: "/cr/live", label: "Live Session", icon: "sensors" },
   { path: "/cr/history", label: "History", icon: "history" },
   { path: "/cr/students", label: "Students", icon: "group" },
+  { path: "/cr/vault", label: "Digital Vault", icon: "folder_shared" }, // <-- ADDED
 ];
 
 export default function CRLayout({ children }: { children: React.ReactNode }) {
