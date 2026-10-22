@@ -29,6 +29,11 @@ export default function StudentsDirectoryPage() {
     })();
   }, []);
 
+  const handleWhatsApp = (student: StudentData) => {
+    const text = encodeURIComponent(`Hello ${student.full_name}, please complete your ClassERP profile. Use your ERP ID (${student.erp_id}) to log in at: ${window.location.origin}/login`);
+    window.open(`https://wa.me/91${student.mobile}?text=${text}`, '_blank');
+  };
+
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
 
   const filteredStudents = students.filter(s => 
@@ -74,6 +79,7 @@ export default function StudentsDirectoryPage() {
                 <th className="px-5 py-3 font-semibold">Student Name</th>
                 <th className="px-5 py-3 font-semibold">Contact Info</th>
                 <th className="px-5 py-3 font-semibold">Profile Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
@@ -97,6 +103,13 @@ export default function StudentsDirectoryPage() {
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 text-xs font-medium">
                         <span className="material-symbols-outlined text-[14px]">pending</span> Pending
                       </span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    {!student.profile_completed && student.mobile && (
+                      <button onClick={() => handleWhatsApp(student)} className="inline-flex h-8 px-3 items-center justify-center gap-1.5 rounded-md bg-[#25D366]/10 text-[#128C7E] hover:bg-[#25D366]/20 text-xs font-medium transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">chat</span> Remind
+                      </button>
                     )}
                   </td>
                 </tr>

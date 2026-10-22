@@ -8,7 +8,9 @@ import type { Student } from "@/types/db";
 const NAV_ITEMS = [
   { path: "/student/dashboard", label: "Dashboard", icon: "dashboard" },
   { path: "/student/live", label: "Live Session", icon: "sensors" },
-  { path: "/student/vault", label: "Class Vault", icon: "folder_shared" }, // <-- ADDED
+  { path: "/student/vault", label: "Class Vault", icon: "folder_shared" },
+  { path: "/student/analytics", label: "My Analytics", icon: "bar_chart" }, // <-- ADDED
+  { path: "/student/forms", label: "Data Collection", icon: "assignment" },
 ];
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

@@ -67,7 +67,6 @@ export default function LiveBoardPage() {
     await fetch(`/api/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify({ action, minutes: 5 }) });
     
     if (action === "end") {
-      // FORCE HARD RELOAD to clear stale Next.js cache
       window.location.href = "/cr/dashboard";
     } else {
       await fetchData();
@@ -77,8 +76,22 @@ export default function LiveBoardPage() {
 
   const handleOverride = async (studentId: string, currentStatus: string | undefined) => {
     const newStatus = currentStatus === "present" ? "absent" : "present";
-    setStudents((prev) => prev.map(s => s.id === studentId ? { ...s, attendance: [{ status: newStatus, marked_at: new Date().toISOString(), marked_by: "cr_override" }] } : s));
-    await fetch(`/api/sessions/${sessionId}/override`, { method: "POST", body: JSON.stringify({ studentId, status: newStatus }) });
+    
+    // Optimistic UI update
+    setStudents((prev) => prev.map(s => 
+      s.id === studentId ? { ...s, attendance: [{ status: newStatus, marked_at: new Date().toISOString(), marked_by: "cr_override" }] } : s
+    ));
+    
+    // API Call
+    const res = await fetch(`/api/sessions/${sessionId}/override`, { 
+      method: "POST", 
+      body: JSON.stringify({ studentId, status: newStatus }) 
+    });
+
+    if (!res.ok) {
+      alert("Failed to update attendance. Please try again.");
+      fetchData(); // revert if failed
+    }
   };
 
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
@@ -105,9 +118,15 @@ export default function LiveBoardPage() {
       <div className="bg-surface rounded-2xl border border-border shadow-sm p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
           <div className="flex items-center gap-3 mb-1.5">
-            <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${isLive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-surface-subtle text-text-muted'}`}>
-              {isLive && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>} {isLive ? 'LIVE' : 'ENDED'}
-            </span>
+            {isLive ? (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide bg-warning-soft text-warning">
+                <span className="material-symbols-outlined text-[14px]">edit_document</span> ENDED - EDITING ENABLED
+              </span>
+            )}
             <span className="text-sm font-mono text-text-muted">{session.subjects?.code}</span>
           </div>
           <h1 className="text-[24px] font-semibold text-text">{session.subjects?.name}</h1>
@@ -126,13 +145,13 @@ export default function LiveBoardPage() {
             </>
           ) : (
             <button onClick={() => handleAction("resume")} disabled={actionLoading} className="h-9 px-4 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-colors flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px]">play_circle</span> Resume
+              <span className="material-symbols-outlined text-[18px]">play_circle</span> Resume Session
             </button>
           )}
         </div>
       </div>
 
-      {/* Metrics Row (Colored Icons & Backgrounds) */}
+      {/* Metrics Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-surface rounded-xl border border-border shadow-sm p-5 flex items-center justify-between">
           <div>
@@ -182,11 +201,6 @@ export default function LiveBoardPage() {
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            {isLive && !isMePresent && myRecord && (
-              <button onClick={() => handleOverride(myRecord.id, undefined)} className="h-9 px-4 rounded-lg bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-600 transition-colors flex items-center gap-1.5 shrink-0 shadow-sm">
-                <span className="material-symbols-outlined text-[18px]">how_to_reg</span> Mark Me
-              </button>
-            )}
             <div className="relative w-full sm:w-64">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-[18px]">search</span>
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="w-full h-9 pl-9 pr-4 bg-surface-subtle rounded-lg border border-border/50 text-sm focus:outline-none focus:border-primary transition-colors" />
@@ -223,6 +237,7 @@ export default function LiveBoardPage() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-right">
+                      {/* The button is ALWAYS active, whether live or ended */}
                       <button onClick={() => handleOverride(student.id, att?.status)} className={`h-8 px-3 rounded-md text-xs font-medium transition-colors border ${isPresent ? "text-text-muted border-transparent hover:bg-danger/10 hover:text-danger" : "text-primary border-border hover:bg-primary/5"}`}>
                         {isPresent ? "Mark Absent" : "Mark Present"}
                       </button>

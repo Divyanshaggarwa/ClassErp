@@ -6,12 +6,13 @@ export async function POST(req: Request, { params }: { params: { sessionId: stri
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // 1. Verify CR
   const { data: cr } = await supabase.from("students").select("is_cr").eq("auth_user_id", user.id).single();
   if (!cr?.is_cr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { studentId, status } = await req.json(); // status: 'present' or 'absent'
+  const { studentId, status } = await req.json();
 
-  // Upsert attendance
+  // 2. Upsert attendance (This works whether the session is 'live' or 'ended')
   const { error } = await supabase.from("attendance").upsert({
     session_id: params.sessionId,
     student_id: studentId,

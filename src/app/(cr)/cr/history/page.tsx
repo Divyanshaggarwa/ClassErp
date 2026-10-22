@@ -63,9 +63,8 @@ export default function CRHistoryPage() {
   const handleDownloadPdf = () => {
     if (!pdfSessionId || selectedFields.length === 0) return;
     const fieldsQuery = selectedFields.join(',');
-    // Open PDF in new tab, triggering download
     window.open(`/api/pdf/${pdfSessionId}?fields=${fieldsQuery}`, '_blank');
-    setPdfSessionId(null); // Close modal
+    setPdfSessionId(null);
   };
 
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
@@ -122,6 +121,11 @@ export default function CRHistoryPage() {
                         <button onClick={() => router.push(`/cr/live/${session.id}`)} className="h-8 px-3.5 rounded-md bg-primary text-on-primary text-xs font-medium hover:bg-primary-container transition-colors">Go to Board</button>
                       ) : (
                         <>
+                          {/* NEW EDIT ROSTER BUTTON */}
+                          <button onClick={() => router.push(`/cr/live/${session.id}`)} className="h-8 px-3.5 rounded-md bg-surface-subtle text-text-muted text-xs font-medium hover:bg-surface-container transition-colors border border-border flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[14px]">edit</span> Edit Roster
+                          </button>
+
                           <button 
                             onClick={() => handleResume(session.id)} 
                             disabled={resumingId === session.id}
@@ -134,12 +138,12 @@ export default function CRHistoryPage() {
                             )}
                             Resume
                           </button>
-                          {/* THIS BUTTON OPENS THE MODAL */}
+                          
                           <button 
                             onClick={() => setPdfSessionId(session.id)} 
                             className="h-8 px-3.5 rounded-md text-text-muted hover:bg-surface-container text-xs font-medium transition-colors border border-border bg-surface shadow-sm flex items-center gap-1.5"
                           >
-                            <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> Export PDF
+                            <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> PDF
                           </button>
                         </>
                       )}

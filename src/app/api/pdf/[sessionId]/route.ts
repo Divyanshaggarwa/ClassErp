@@ -85,6 +85,8 @@ export async function GET(req: Request, { params }: { params: { sessionId: strin
             React.createElement(View, { style: styles.tableRow, key: i, wrap: false },
               ...fields.map(f => {
                 let val = "";
+                
+                // Base fields
                 if (f === 'roll') val = String(s.class_roll).padStart(2, '0');
                 else if (f === 'name') val = s.full_name;
                 else if (f === 'erp') val = s.erp_id;
@@ -92,10 +94,14 @@ export async function GET(req: Request, { params }: { params: { sessionId: strin
                 else if (f === 'email') val = s.email || "-";
                 else if (f === 'mobile') val = s.mobile || "-";
                 else if (f === 'father') val = s.father_name || "-";
-                else if (f === 'univ_roll') val = s.university_roll || "-";
                 
+                // DYNAMIC CUSTOM FIELD
+                else if (f.startsWith('custom_')) {
+                  const customKey = f.replace('custom_', '');
+                  val = s.custom_data?.[customKey] || "-";
+                }
+
                 return React.createElement(View, { style: { ...styles.tableCol, width: getColumnWidth(f) }, key: `c-${f}` }, 
-                  // ADDED wordBreak to the Text to ensure wrapping
                   React.createElement(Text, { style: styles.cellText }, val)
                 );
               })

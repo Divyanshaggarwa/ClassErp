@@ -11,7 +11,10 @@ const NAV_ITEMS = [
   { path: "/cr/live", label: "Live Session", icon: "sensors" },
   { path: "/cr/history", label: "History", icon: "history" },
   { path: "/cr/students", label: "Students", icon: "group" },
-  { path: "/cr/vault", label: "Digital Vault", icon: "folder_shared" }, // <-- ADDED
+  { path: "/cr/vault", label: "Digital Vault", icon: "folder_shared" },
+  { path: "/cr/forms", label: "Data Collection", icon: "assignment" },
+  { path: "/cr/export-data", label: "Global Export", icon: "download_for_offline" },
+  { path: "/cr/manage-students", label: "Master Database", icon: "storage" },
 ];
 
 export default function CRLayout({ children }: { children: React.ReactNode }) {

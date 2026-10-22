@@ -28,9 +28,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid passkey or session has ended." }, { status: 400 });
     }
 
-    // 3. STRICT TIME CHECK: Has the session expired?
+    // 3. STRICT TIME CHECK
     if (new Date(session.ends_at) < new Date()) {
-      // Auto-end the session in the background
       await admin.from("sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", session.id);
       return NextResponse.json({ error: "This session has already ended." }, { status: 400 });
     }
@@ -47,10 +46,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "You have already marked attendance for this session." }, { status: 400 });
     }
 
-    // 5. Determine Late status (e.g., > 5 mins after start)
-    const startTime = new Date(session.started_at).getTime();
+    // 5. Determine Late status (FIXED)
+    // Use resumed_at if the session was resumed, otherwise use started_at
+    const baseTimeStr = session.resumed_at || session.started_at; 
+    const baseTime = new Date(baseTimeStr).getTime();
     const now = new Date().getTime();
-    const diffMins = (now - startTime) / 60000;
+    const diffMins = (now - baseTime) / 60000;
+    
+    // If it's been more than 5 minutes since the (most recent) start, mark late
     const status = diffMins > 5 ? "late" : "present";
 
     // 6. Mark Present

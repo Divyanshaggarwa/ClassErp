@@ -1,5 +1,6 @@
 // scripts/add-student.mjs
 // Usage: node scripts/add-student.mjs "Full Name" "ERP_ID" "Father Name" "Mobile" "Class Roll (optional)"
+// node scripts/add-student.mjs "Rahul Sharma" "26101054" "Mr. Sharma" "9876543210" 15
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 
