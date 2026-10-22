@@ -158,7 +158,7 @@ export default function CompleteProfilePage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="flex flex-col gap-1.5">
-                <span className="font-caption text-caption text-text-muted font-bold uppercase tracking-wider">Personal Email</span>
+                <span className="font-caption text-caption text-text-muted font-bold uppercase tracking-wider">Email</span>
                 <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="student@gmail.com"
                   className="h-11 px-3 rounded-xl bg-surface-subtle border border-border text-body-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all" />
               </label>
