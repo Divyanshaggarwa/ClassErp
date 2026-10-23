@@ -42,7 +42,13 @@ export default function ManageStudentsPage() {
   }, [isUnlocked]);
 
   useEffect(() => { fetchStudents(); }, [fetchStudents]);
-
+    useEffect(() => {
+    if (!isUnlocked) return;
+    const channel = supabaseBrowser.channel(`cr-master-db-live-${Math.random().toString(36).substring(7)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => fetchStudents())
+      .subscribe();
+    return () => { supabaseBrowser.removeChannel(channel); };
+  }, [fetchStudents, isUnlocked]);
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
     if (passwordInput === "admin123") {

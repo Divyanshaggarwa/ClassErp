@@ -9,7 +9,6 @@ export default function CRHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [resumingId, setResumingId] = useState<string | null>(null);
 
-  // PDF Modal State
   const [pdfSessionId, setPdfSessionId] = useState<string | null>(null);
   const [selectedFields, setSelectedFields] = useState<string[]>(['roll', 'name', 'erp', 'status']);
 
@@ -35,6 +34,15 @@ export default function CRHistoryPage() {
 
   useEffect(() => { fetchSessions(); }, [fetchSessions]);
 
+  // REALTIME LISTENER FOR HISTORY
+  useEffect(() => {
+    const channel = supabaseBrowser.channel(`cr-history-live-${Math.random().toString(36).substring(7)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchSessions())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => fetchSessions())
+      .subscribe();
+    return () => { supabaseBrowser.removeChannel(channel); };
+  }, [fetchSessions]);
+
   const handleResume = async (sessionId: string) => {
     setResumingId(sessionId);
     try {
@@ -54,16 +62,13 @@ export default function CRHistoryPage() {
 
   const toggleField = (fieldId: string) => {
     setSelectedFields(prev => 
-      prev.includes(fieldId) 
-        ? prev.filter(f => f !== fieldId) 
-        : [...prev, fieldId]
+      prev.includes(fieldId) ? prev.filter(f => f !== fieldId) : [...prev, fieldId]
     );
   };
 
   const handleDownloadPdf = () => {
     if (!pdfSessionId || selectedFields.length === 0) return;
-    const fieldsQuery = selectedFields.join(',');
-    window.open(`/api/pdf/${pdfSessionId}?fields=${fieldsQuery}`, '_blank');
+    window.open(`/api/pdf/${pdfSessionId}?fields=${selectedFields.join(',')}`, '_blank');
     setPdfSessionId(null);
   };
 
@@ -121,11 +126,9 @@ export default function CRHistoryPage() {
                         <button onClick={() => router.push(`/cr/live/${session.id}`)} className="h-8 px-3.5 rounded-md bg-primary text-on-primary text-xs font-medium hover:bg-primary-container transition-colors">Go to Board</button>
                       ) : (
                         <>
-                          {/* NEW EDIT ROSTER BUTTON */}
                           <button onClick={() => router.push(`/cr/live/${session.id}`)} className="h-8 px-3.5 rounded-md bg-surface-subtle text-text-muted text-xs font-medium hover:bg-surface-container transition-colors border border-border flex items-center gap-1.5">
                             <span className="material-symbols-outlined text-[14px]">edit</span> Edit Roster
                           </button>
-
                           <button 
                             onClick={() => handleResume(session.id)} 
                             disabled={resumingId === session.id}
@@ -138,7 +141,6 @@ export default function CRHistoryPage() {
                             )}
                             Resume
                           </button>
-                          
                           <button 
                             onClick={() => setPdfSessionId(session.id)} 
                             className="h-8 px-3.5 rounded-md text-text-muted hover:bg-surface-container text-xs font-medium transition-colors border border-border bg-surface shadow-sm flex items-center gap-1.5"
@@ -156,7 +158,6 @@ export default function CRHistoryPage() {
         </div>
       </div>
 
-      {/* PDF Customization Modal */}
       {pdfSessionId && (
         <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden">

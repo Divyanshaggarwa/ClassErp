@@ -1,15 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type StudentData = {
-  id: string;
-  class_roll: number;
-  full_name: string;
-  erp_id: string;
-  mobile: string | null;
-  email: string | null;
-  profile_completed: boolean;
+  id: string; class_roll: number; full_name: string; erp_id: string;
+  mobile: string | null; email: string | null; profile_completed: boolean;
 };
 
 export default function StudentsDirectoryPage() {
@@ -17,17 +12,24 @@ export default function StudentsDirectoryPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabaseBrowser
-        .from("students")
-        .select("id, class_roll, full_name, erp_id, mobile, email, profile_completed")
-        .order("class_roll");
-      
-      if (data) setStudents(data);
-      setLoading(false);
-    })();
+  const fetchStudents = useCallback(async () => {
+    const { data } = await supabaseBrowser
+      .from("students")
+      .select("id, class_roll, full_name, erp_id, mobile, email, profile_completed")
+      .order("class_roll");
+    if (data) setStudents(data);
+    setLoading(false);
   }, []);
+
+  useEffect(() => { fetchStudents(); }, [fetchStudents]);
+
+  // REALTIME LISTENER FOR STUDENTS
+  useEffect(() => {
+    const channel = supabaseBrowser.channel(`cr-students-live-${Math.random().toString(36).substring(7)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => fetchStudents())
+      .subscribe();
+    return () => { supabaseBrowser.removeChannel(channel); };
+  }, [fetchStudents]);
 
   const handleWhatsApp = (student: StudentData) => {
     const text = encodeURIComponent(`Hello ${student.full_name}, please complete your ClassERP profile. Use your ERP ID (${student.erp_id}) to log in at: ${window.location.origin}/login`);
@@ -37,8 +39,7 @@ export default function StudentsDirectoryPage() {
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
 
   const filteredStudents = students.filter(s => 
-    s.full_name.toLowerCase().includes(search.toLowerCase()) || 
-    s.erp_id.includes(search)
+    s.full_name.toLowerCase().includes(search.toLowerCase()) || s.erp_id.includes(search)
   );
 
   const completedCount = students.filter(s => s.profile_completed).length;

@@ -3,14 +3,8 @@ import { useEffect, useState, useCallback } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type VaultItem = {
-  id: string;
-  parent_id: string | null;
-  name: string;
-  type: 'folder' | 'file';
-  file_url: string | null;
-  file_type: string | null;
-  file_size: number | null;
-  created_at: string;
+  id: string; parent_id: string | null; name: string; type: 'folder' | 'file';
+  file_url: string | null; file_type: string | null; file_size: number | null; created_at: string;
 };
 
 export default function CRVaultPage() {
@@ -19,42 +13,34 @@ export default function CRVaultPage() {
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [breadcrumbs, setBreadcrumbs] = useState<{id: string | null, name: string}[]>([{ id: null, name: "Root" }]);
 
-  // Modals state
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [isFileModalOpen, setIsFileModalOpen] = useState(false);
-  
-  // Form state
   const [newFolderName, setNewFolderName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
-    const fetchItems = useCallback(async () => {
+  const fetchItems = useCallback(async () => {
     setLoading(true);
-    
-    // Build the query
-    let query = supabaseBrowser
-      .from("vault_items")
-      .select("*")
-      .order("type", { ascending: false }) // Folders first
-      .order("name", { ascending: true });
-
-    // If we are inside a folder, look for items matching that folder ID
-    // If we are at the root (null), look for items where parent_id IS NULL
+    let query = supabaseBrowser.from("vault_items").select("*").order("type", { ascending: false }).order("name", { ascending: true });
     if (currentFolderId) {
       query = query.eq("parent_id", currentFolderId);
     } else {
       query = query.is("parent_id", null);
     }
-
-    const { data, error } = await query;
-
+    const { data } = await query;
     if (data) setItems(data);
-    if (error) console.error("Error fetching items:", error);
-    
     setLoading(false);
   }, [currentFolderId]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
+
+  // REALTIME LISTENER FOR VAULT
+  useEffect(() => {
+    const channel = supabaseBrowser.channel(`cr-vault-live-${Math.random().toString(36).substring(7)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vault_items' }, () => fetchItems())
+      .subscribe();
+    return () => { supabaseBrowser.removeChannel(channel); };
+  }, [fetchItems]);
 
   const handleOpenFolder = (folder: VaultItem) => {
     setCurrentFolderId(folder.id);
@@ -69,62 +55,34 @@ export default function CRVaultPage() {
   const handleCreateFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFolderName.trim()) return;
-
     const { data: { user } } = await supabaseBrowser.auth.getUser();
     const { data: student } = await supabaseBrowser.from("students").select("id").eq("auth_user_id", user?.id).single();
-
     const { error } = await supabaseBrowser.from("vault_items").insert({
-      parent_id: currentFolderId,
-      name: newFolderName.trim(),
-      type: 'folder',
-      uploaded_by: student?.id
+      parent_id: currentFolderId, name: newFolderName.trim(), type: 'folder', uploaded_by: student?.id
     });
-
     if (error) alert(error.message);
-    else {
-      setIsFolderModalOpen(false);
-      setNewFolderName("");
-      fetchItems();
-    }
+    else { setIsFolderModalOpen(false); setNewFolderName(""); }
   };
 
   const handleUploadFile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) return;
     setUploading(true);
-
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-      
-      // Upload to storage
       const { error: uploadError } = await supabaseBrowser.storage.from("vault").upload(fileName, file);
       if (uploadError) throw uploadError;
-
       const { data: { publicUrl } } = supabaseBrowser.storage.from("vault").getPublicUrl(fileName);
       const { data: { user } } = await supabaseBrowser.auth.getUser();
       const { data: student } = await supabaseBrowser.from("students").select("id").eq("auth_user_id", user?.id).single();
-
-      // Save to DB
       const { error: dbError } = await supabaseBrowser.from("vault_items").insert({
-        parent_id: currentFolderId,
-        name: file.name,
-        type: 'file',
-        file_url: publicUrl,
-        file_type: fileExt?.toUpperCase(),
-        file_size: file.size,
-        uploaded_by: student?.id
+        parent_id: currentFolderId, name: file.name, type: 'file', file_url: publicUrl,
+        file_type: fileExt?.toUpperCase(), file_size: file.size, uploaded_by: student?.id
       });
       if (dbError) throw dbError;
-
-      setIsFileModalOpen(false);
-      setFile(null);
-      fetchItems();
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
-      setUploading(false);
-    }
+      setIsFileModalOpen(false); setFile(null);
+    } catch (err: any) { alert(err.message); } finally { setUploading(false); }
   };
 
   const formatSize = (bytes: number | null) => {
@@ -146,8 +104,6 @@ export default function CRVaultPage() {
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in duration-500">
-      
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-semibold text-text tracking-tight">Digital Vault</h1>
@@ -163,7 +119,6 @@ export default function CRVaultPage() {
         </div>
       </div>
 
-      {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-sm text-text-muted bg-surface px-4 py-3 rounded-xl border border-border shadow-sm overflow-x-auto whitespace-nowrap">
         {breadcrumbs.map((bc, i) => (
           <div key={bc.id || 'root'} className="flex items-center gap-2">
@@ -175,7 +130,6 @@ export default function CRVaultPage() {
         ))}
       </div>
 
-      {/* File/Folder Grid */}
       {loading ? (
         <div className="py-20 flex justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>
       ) : items.length === 0 ? (
@@ -191,12 +145,9 @@ export default function CRVaultPage() {
             <div className="col-span-3 hidden sm:block">Date</div>
             <div className="col-span-6 sm:col-span-1 text-right">Action</div>
           </div>
-          
           <div className="divide-y divide-border/40">
             {items.map(item => (
               <div key={item.id} className="grid grid-cols-12 items-center px-5 py-3 hover:bg-surface-subtle/30 transition-colors group">
-                
-                {/* Name & Icon */}
                 <div className="col-span-6 sm:col-span-5 flex items-center gap-3 cursor-pointer" onClick={() => item.type === 'folder' && handleOpenFolder(item)}>
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${item.type === 'folder' ? 'bg-amber-500/10 text-amber-500' : 'bg-primary/10 text-primary'}`}>
                     <span className="material-symbols-outlined text-[18px]">
@@ -207,27 +158,17 @@ export default function CRVaultPage() {
                     {item.name}
                   </span>
                 </div>
-
-                {/* Size/Type */}
                 <div className="col-span-3 hidden sm:block text-xs text-text-muted">
                   {item.type === 'folder' ? 'Folder' : `${item.file_type} • ${formatSize(item.file_size)}`}
                 </div>
-
-                {/* Date */}
                 <div className="col-span-3 hidden sm:block text-xs text-text-muted">
                   {new Date(item.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                 </div>
-
-                {/* Action */}
                 <div className="col-span-6 sm:col-span-1 text-right">
                   {item.type === 'file' ? (
-                    <a href={item.file_url!} target="_blank" rel="noreferrer" className="inline-flex h-7 px-3 items-center rounded-md text-primary bg-primary/5 hover:bg-primary/10 text-xs font-medium transition-colors">
-                      Open
-                    </a>
+                    <a href={item.file_url!} target="_blank" rel="noreferrer" className="inline-flex h-7 px-3 items-center rounded-md text-primary bg-primary/5 hover:bg-primary/10 text-xs font-medium transition-colors">Open</a>
                   ) : (
-                    <button onClick={() => handleOpenFolder(item)} className="inline-flex h-7 px-3 items-center rounded-md text-text-muted bg-surface-subtle hover:bg-surface-container text-xs font-medium transition-colors">
-                      Open
-                    </button>
+                    <button onClick={() => handleOpenFolder(item)} className="inline-flex h-7 px-3 items-center rounded-md text-text-muted bg-surface-subtle hover:bg-surface-container text-xs font-medium transition-colors">Open</button>
                   )}
                 </div>
               </div>
@@ -236,7 +177,7 @@ export default function CRVaultPage() {
         </div>
       )}
 
-      {/* Create Folder Modal */}
+      {/* Folder Modal */}
       {isFolderModalOpen && (
         <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-sm overflow-hidden p-6">
@@ -252,7 +193,7 @@ export default function CRVaultPage() {
         </div>
       )}
 
-      {/* Upload File Modal */}
+      {/* File Modal */}
       {isFileModalOpen && (
         <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden p-6">
