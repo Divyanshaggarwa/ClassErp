@@ -75,7 +75,7 @@ export default function LiveBoardPage() {
   };
 
   const handleOverride = async (studentId: string, currentStatus: string | undefined) => {
-    const newStatus = currentStatus === "present" ? "absent" : "present";
+    const newStatus = currentStatus === "present" || currentStatus === "late" ? "absent" : "present";
     
     // Optimistic UI update
     setStudents((prev) => prev.map(s => 
@@ -108,6 +108,7 @@ export default function LiveBoardPage() {
   const percent = total > 0 ? Math.round((presentCount / total) * 100) : 0;
   const isLive = session.status === "live";
 
+  // Find CR's own attendance status to show/hide the "Mark Me" button
   const myRecord = students.find(s => s.id === me?.id);
   const isMePresent = myRecord?.attendance && myRecord.attendance.length > 0 && (myRecord.attendance[0].status === "present" || myRecord.attendance[0].status === "late");
 
@@ -201,6 +202,12 @@ export default function LiveBoardPage() {
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
+            {/* RESTORED: Mark Me Button for CR */}
+            {isLive && !isMePresent && myRecord && (
+              <button onClick={() => handleOverride(myRecord.id, undefined)} className="h-9 px-4 rounded-lg bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-600 transition-colors flex items-center gap-1.5 shrink-0 shadow-sm">
+                <span className="material-symbols-outlined text-[18px]">how_to_reg</span> Mark Me
+              </button>
+            )}
             <div className="relative w-full sm:w-64">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-[18px]">search</span>
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="w-full h-9 pl-9 pr-4 bg-surface-subtle rounded-lg border border-border/50 text-sm focus:outline-none focus:border-primary transition-colors" />
@@ -237,7 +244,6 @@ export default function LiveBoardPage() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {/* The button is ALWAYS active, whether live or ended */}
                       <button onClick={() => handleOverride(student.id, att?.status)} className={`h-8 px-3 rounded-md text-xs font-medium transition-colors border ${isPresent ? "text-text-muted border-transparent hover:bg-danger/10 hover:text-danger" : "text-primary border-border hover:bg-primary/5"}`}>
                         {isPresent ? "Mark Absent" : "Mark Present"}
                       </button>
