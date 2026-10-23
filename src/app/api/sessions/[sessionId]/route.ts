@@ -45,18 +45,22 @@ export async function PATCH(req: Request, { params }: { params: { sessionId: str
   }
 
   if (action === "extend") {
-    const { data: session } = await supabase.from("sessions").select("ends_at, extension_minutes").eq("id", params.sessionId).single();
+    const { data: session } = await supabase.from("sessions").select("ends_at").eq("id", params.sessionId).single();
     if (!session) return NextResponse.json({ error: "Session not found" }, { status: 404 });
 
     const newEndsAt = new Date(new Date(session.ends_at).getTime() + minutes * 60000).toISOString();
-    await supabase.from("sessions").update({ ends_at: newEndsAt, extension_minutes: (session.extension_minutes || 0) + minutes }).eq("id", params.sessionId);
+    await supabase.from("sessions").update({ ends_at: newEndsAt }).eq("id", params.sessionId);
     return NextResponse.json({ success: true, newEndsAt });
   }
 
   if (action === "resume") {
-    // RESUME TIMER: Changed to exactly 5 minutes
+    // RESUME TIMER: Changed to exactly 5 minutes (5 * 60000 ms)
     const newEndsAt = new Date(Date.now() + 5 * 60000).toISOString(); 
-    await supabase.from("sessions").update({ status: "live", ends_at: newEndsAt, resumed_at: new Date().toISOString() }).eq("id", params.sessionId);
+    await supabase.from("sessions").update({ 
+      status: "live", 
+      ends_at: newEndsAt, 
+      resumed_at: new Date().toISOString() 
+    }).eq("id", params.sessionId);
     return NextResponse.json({ success: true, newEndsAt });
   }
 

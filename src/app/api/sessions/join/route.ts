@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const { data: student } = await admin.from("students").select("id").eq("auth_user_id", user.id).single();
     if (!student) return NextResponse.json({ error: "Student record not found" }, { status: 404 });
 
-    // 2. Find active session with this passkey
+    // 2. Find session with this passkey (Must be 'live')
     const { data: session } = await admin
       .from("sessions")
       .select("*")
@@ -25,10 +25,10 @@ export async function POST(req: Request) {
       .single();
 
     if (!session) {
-      return NextResponse.json({ error: "Invalid passkey or session has ended." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid passkey or session is closed." }, { status: 400 });
     }
 
-    // 3. STRICT TIME CHECK
+    // 3. STRICT TIME CHECK: Automatically end if time is up
     if (new Date(session.ends_at) < new Date()) {
       await admin.from("sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", session.id);
       return NextResponse.json({ error: "This session has already ended." }, { status: 400 });
@@ -43,24 +43,14 @@ export async function POST(req: Request) {
       .single();
 
     if (existing) {
-      return NextResponse.json({ error: "You have already marked attendance for this session." }, { status: 400 });
+      return NextResponse.json({ error: "You have already marked attendance." }, { status: 400 });
     }
 
-    // 5. Determine Late status (FIXED)
-    // Use resumed_at if the session was resumed, otherwise use started_at
-    const baseTimeStr = session.resumed_at || session.started_at; 
-    const baseTime = new Date(baseTimeStr).getTime();
-    const now = new Date().getTime();
-    const diffMins = (now - baseTime) / 60000;
-    
-    // If it's been more than 5 minutes since the (most recent) start, mark late
-    const status = diffMins > 5 ? "late" : "present";
-
-    // 6. Mark Present
+    // 5. Mark Present (No more late logic)
     const { error: insErr } = await admin.from("attendance").insert({
       session_id: session.id,
       student_id: student.id,
-      status: status,
+      status: "present", 
       marked_by: "self",
     });
 

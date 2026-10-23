@@ -95,7 +95,7 @@ export default function StudentDashboard() {
   if (!me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
 
   const totalSessions = history.length;
-  const presentSessions = history.filter(h => h.status === "present" || h.status === "late").length;
+  const presentSessions = history.filter(h => h.status === "present").length;
   const percent = totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 0;
 
   return (
@@ -192,13 +192,12 @@ export default function StudentDashboard() {
               return (
                 <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-surface border border-border shadow-sm">
                   <div className="flex items-center gap-4">
+                    {/* CLEANED: Only Present or Absent (No more Late) */}
                     <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      record.status === "present" ? "bg-emerald-500/10 text-emerald-500" : 
-                      record.status === "late" ? "bg-amber-500/10 text-amber-500" : 
-                      "bg-danger/10 text-danger"
+                      record.status === "present" ? "bg-emerald-500/10 text-emerald-500" : "bg-danger/10 text-danger"
                     }`}>
                       <span className="material-symbols-outlined text-[22px]">
-                        {record.status === "present" ? "check_circle" : record.status === "late" ? "schedule" : "cancel"}
+                        {record.status === "present" ? "check_circle" : "cancel"}
                       </span>
                     </div>
                     <div>
@@ -212,8 +211,8 @@ export default function StudentDashboard() {
                   </div>
                   
                   <div className="self-end sm:self-auto">
+                    {/* CLEANED: Only Present or Absent badges */}
                     {record.status === "present" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present</span>}
-                    {record.status === "late" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Late</span>}
                     {record.status === "absent" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-danger/10 text-danger text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-danger"></span> Absent</span>}
                   </div>
                 </div>

@@ -97,7 +97,7 @@ export default function LiveBoardPage() {
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
   if (!session) return null;
 
-  const presentStudents = students.filter(s => s.attendance && s.attendance.length > 0 && (s.attendance[0].status === "present" || s.attendance[0].status === "late"));
+  const presentStudents = students.filter(s => s.attendance && s.attendance.length > 0 && s.attendance[0].status === "present");
   const absentStudents = students.filter(s => !s.attendance || s.attendance.length === 0 || s.attendance[0].status === "absent");
   
   const activeList = activeTab === "present" ? presentStudents : absentStudents;
@@ -228,7 +228,7 @@ export default function LiveBoardPage() {
             <tbody className="divide-y divide-border/40">
               {filteredList.map((student) => {
                 const att = student.attendance?.[0];
-                const isPresent = att?.status === "present" || att?.status === "late";
+                const isPresent = att?.status === "present";
                 return (
                   <tr key={student.id} className="hover:bg-surface-subtle/30 transition-colors group">
                     <td className="px-5 py-3.5 font-mono text-sm text-text-muted">#{String(student.class_roll).padStart(2, '0')}</td>
