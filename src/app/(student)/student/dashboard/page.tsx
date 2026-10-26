@@ -18,23 +18,43 @@ export default function StudentDashboard() {
     const { data: { user } } = await supabaseBrowser.auth.getUser();
     if (!user) return;
     
+    // 1. Get Student Profile
     const { data: student } = await supabaseBrowser.from("students").select("*").eq("auth_user_id", user.id).single();
     setMe(student);
+    if (!student) return;
 
-    const { data: att } = await supabaseBrowser
+    // 2. Fetch ALL Ended Sessions (This ensures history is never empty)
+    const { data: allSessions } = await supabaseBrowser
+      .from("sessions")
+      .select("*, subjects(name, code)")
+      .eq("status", "ended")
+      .order("started_at", { ascending: false });
+
+    // 3. Fetch this Student's Attendance Records
+    const { data: myAtt } = await supabaseBrowser
       .from("attendance")
-      .select("*, sessions(started_at, subjects(name, code))")
-      .eq("student_id", student.id)
-      .order('marked_at', { ascending: false });
-    if (att) setHistory(att);
+      .select("session_id, status, marked_at")
+      .eq("student_id", student.id);
 
+    // 4. Merge them: If a student has no attendance record, they are 'Absent' by default
+    const mergedHistory = (allSessions || []).map(session => {
+      const attRecord = (myAtt || []).find(a => a.session_id === session.id);
+      return {
+        ...session,
+        status: attRecord ? attRecord.status : "absent",
+        marked_at: attRecord?.marked_at
+      };
+    });
+
+    setHistory(mergedHistory);
+
+    // 5. Fetch Active Live Sessions
     const { data: liveData } = await supabaseBrowser
       .from("sessions")
       .select("*, subjects(name, code)")
       .eq("status", "live")
       .order("started_at", { ascending: false });
     
-    // STRICT FILTER: Do not show if ends_at is in the past
     const validSessions = (liveData || []).filter(s => new Date(s.ends_at) > new Date());
     setActiveSessions(validSessions);
   }, []);
@@ -46,6 +66,7 @@ export default function StudentDashboard() {
     const channelId = `student-dashboard-${Math.random().toString(36).substring(7)}`;
     const channel = supabaseBrowser.channel(channelId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => fetchData())
       .subscribe();
     return () => { supabaseBrowser.removeChannel(channel); };
   }, [fetchData]);
@@ -107,7 +128,7 @@ export default function StudentDashboard() {
 
       {/* Live Sessions (Gentle gradient highlight) */}
       {activeSessions.map((activeSession) => {
-        const alreadyMarked = history.some(h => h.session_id === activeSession.id);
+        const alreadyMarked = history.find(h => h.id === activeSession.id && h.status === "present");
         return (
           <div key={activeSession.id} className="bg-gradient-to-r from-indigo-500/10 via-primary/5 to-transparent border border-primary/20 rounded-2xl p-5 shadow-sm relative overflow-hidden">
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 relative z-10">
@@ -188,12 +209,11 @@ export default function StudentDashboard() {
             </div>
           ) : (
             history.map((record) => {
-              const date = new Date(record.sessions?.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+              const date = new Date(record.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
               return (
-                <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-surface border border-border shadow-sm">
+                <div key={record.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-surface border border-border shadow-sm hover:border-primary/20 transition-colors">
                   <div className="flex items-center gap-4">
-                    {/* CLEANED: Only Present or Absent (No more Late) */}
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
                       record.status === "present" ? "bg-emerald-500/10 text-emerald-500" : "bg-danger/10 text-danger"
                     }`}>
                       <span className="material-symbols-outlined text-[22px]">
@@ -201,19 +221,26 @@ export default function StudentDashboard() {
                       </span>
                     </div>
                     <div>
-                      <h3 className="text-base font-medium text-primary dark:text-primary-dark">{record.sessions?.subjects?.name}</h3>
+                      <h3 className="text-sm font-medium text-text">{record.subjects?.name}</h3>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-sm text-text-muted">{date}</span>
+                        <span className="text-xs text-text-muted">{date}</span>
                         <span className="w-1 h-1 rounded-full bg-border"></span>
-                        <span className="text-sm font-mono text-text-muted">{record.sessions?.subjects?.code}</span>
+                        <span className="text-xs font-mono text-text-muted">{record.subjects?.code}</span>
                       </div>
                     </div>
                   </div>
                   
                   <div className="self-end sm:self-auto">
-                    {/* CLEANED: Only Present or Absent badges */}
-                    {record.status === "present" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present</span>}
-                    {record.status === "absent" && <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-danger/10 text-danger text-sm font-medium"><span className="w-1.5 h-1.5 rounded-full bg-danger"></span> Absent</span>}
+                    {/* SMALL PRESENT / ABSENT TAGS */}
+                    {record.status === "present" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 text-[11px] font-semibold tracking-wide uppercase">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger/10 text-danger text-[11px] font-semibold tracking-wide uppercase">
+                        <span className="w-1.5 h-1.5 rounded-full bg-danger"></span> Absent
+                      </span>
+                    )}
                   </div>
                 </div>
               );
