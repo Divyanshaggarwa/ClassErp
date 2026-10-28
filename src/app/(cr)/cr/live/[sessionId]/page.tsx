@@ -61,6 +61,17 @@ export default function LiveBoardPage() {
     return () => { supabaseBrowser.removeChannel(channel); };
   }, [sessionId, fetchData]);
 
+  const toggleKillSwitch = async () => {
+    if (!session) return;
+    const newValue = !session.require_gps;
+    
+    // Optimistically update UI
+    setSession({ ...session, require_gps: newValue });
+    
+    // Update DB
+    await supabaseBrowser.from("sessions").update({ require_gps: newValue }).eq("id", sessionId);
+  };
+  
   const handleAction = async (action: string) => {
     if (action === "end" && !confirm("Are you sure you want to end this session?")) return;
     setActionLoading(true);
@@ -75,14 +86,12 @@ export default function LiveBoardPage() {
   };
 
   const handleOverride = async (studentId: string, currentStatus: string | undefined) => {
-    const newStatus = currentStatus === "present" || currentStatus === "late" ? "absent" : "present";
+    const newStatus = currentStatus === "present" ? "absent" : "present";
     
-    // Optimistic UI update
     setStudents((prev) => prev.map(s => 
       s.id === studentId ? { ...s, attendance: [{ status: newStatus, marked_at: new Date().toISOString(), marked_by: "cr_override" }] } : s
     ));
     
-    // API Call
     const res = await fetch(`/api/sessions/${sessionId}/override`, { 
       method: "POST", 
       body: JSON.stringify({ studentId, status: newStatus }) 
@@ -90,7 +99,24 @@ export default function LiveBoardPage() {
 
     if (!res.ok) {
       alert("Failed to update attendance. Please try again.");
-      fetchData(); // revert if failed
+      fetchData();
+    }
+  };
+
+  // NEW: Verify Function for GPS fallback students
+  const handleVerify = async (studentId: string) => {
+    setStudents((prev) => prev.map(s => 
+      s.id === studentId ? { ...s, attendance: [{ status: "present", marked_at: new Date().toISOString(), marked_by: "cr_verified" }] } : s
+    ));
+    
+    const res = await fetch(`/api/sessions/${sessionId}/override`, { 
+      method: "POST", 
+      body: JSON.stringify({ studentId, action: "verify" }) 
+    });
+
+    if (!res.ok) {
+      alert("Failed to verify student.");
+      fetchData();
     }
   };
 
@@ -108,9 +134,8 @@ export default function LiveBoardPage() {
   const percent = total > 0 ? Math.round((presentCount / total) * 100) : 0;
   const isLive = session.status === "live";
 
-  // Find CR's own attendance status to show/hide the "Mark Me" button
   const myRecord = students.find(s => s.id === me?.id);
-  const isMePresent = myRecord?.attendance && myRecord.attendance.length > 0 && (myRecord.attendance[0].status === "present" || myRecord.attendance[0].status === "late");
+  const isMePresent = myRecord?.attendance && myRecord.attendance.length > 0 && myRecord.attendance[0].status === "present";
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in duration-500">
@@ -141,6 +166,19 @@ export default function LiveBoardPage() {
                 <span className="font-mono text-sm font-semibold text-text">{timeLeft}</span>
               </div>
               <button onClick={() => handleAction("extend")} disabled={actionLoading} className="h-9 px-4 rounded-lg bg-surface border border-border text-text text-sm font-medium hover:bg-surface-subtle transition-colors">+5 min</button>
+              <button 
+                onClick={toggleKillSwitch} 
+                className={`h-9 px-4 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 border ${
+                  session.require_gps 
+                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" 
+                    : "bg-amber-500/10 text-amber-600 border-amber-500/20"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  {session.require_gps ? "shield" : "shield_with_heart"}
+                </span> 
+                {session.require_gps ? "Proxy Protection: ON" : "Proxy Protection: OFF (v1)"}
+              </button>
               <button onClick={() => setIsProjectorOpen(true)} className="h-9 px-4 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-colors shadow-sm">Projector</button>
               <button onClick={() => handleAction("end")} disabled={actionLoading} className="h-9 px-4 rounded-lg bg-danger/10 text-danger text-sm font-medium hover:bg-danger hover:text-white transition-colors">End</button>
             </>
@@ -202,7 +240,6 @@ export default function LiveBoardPage() {
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            {/* RESTORED: Mark Me Button for CR */}
             {isLive && !isMePresent && myRecord && (
               <button onClick={() => handleOverride(myRecord.id, undefined)} className="h-9 px-4 rounded-lg bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-600 transition-colors flex items-center gap-1.5 shrink-0 shadow-sm">
                 <span className="material-symbols-outlined text-[18px]">how_to_reg</span> Mark Me
@@ -229,6 +266,8 @@ export default function LiveBoardPage() {
               {filteredList.map((student) => {
                 const att = student.attendance?.[0];
                 const isPresent = att?.status === "present";
+                const isUnverified = att?.marked_by === "self_no_gps";
+
                 return (
                   <tr key={student.id} className="hover:bg-surface-subtle/30 transition-colors group">
                     <td className="px-5 py-3.5 font-mono text-sm text-text-muted">#{String(student.class_roll).padStart(2, '0')}</td>
@@ -238,7 +277,25 @@ export default function LiveBoardPage() {
                     </td>
                     <td className="px-5 py-3.5">
                       {isPresent ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-xs font-medium"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present</span>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-xs font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present
+                          </span>
+                          
+                          {isUnverified && (
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 text-[10px] font-bold uppercase ml-1">
+                                <span className="material-symbols-outlined text-[12px]">warning</span> Unverified
+                              </span>
+                              <button 
+                                onClick={() => handleVerify(student.id)} 
+                                className="h-6 px-2 rounded bg-primary text-white text-[10px] font-bold hover:bg-primary-container transition-colors"
+                              >
+                                Verify
+                              </button>
+                            </>
+                          )}
+                        </div>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-subtle text-text-muted text-xs border border-border/60">Absent</span>
                       )}

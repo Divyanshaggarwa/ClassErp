@@ -10,20 +10,12 @@ export async function POST(req: Request) {
     const { data: student } = await supabase.from("students").select("id, is_cr").eq("auth_user_id", user.id).single();
     if (!student?.is_cr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const { subjectId, durationMinutes } = await req.json();
+    // Receive lat & lng from the CR's browser
+    const { subjectId, durationMinutes, lat, lng } = await req.json();
     if (!subjectId || !durationMinutes) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
 
-    // Check if this SPECIFIC subject is already live
-    const { data: existing } = await supabase
-      .from("sessions")
-      .select("id")
-      .eq("status", "live")
-      .eq("subject_id", subjectId) // SUBJECT SPECIFIC CHECK
-      .maybeSingle();
-
-    if (existing) {
-      return NextResponse.json({ error: "A live session for this subject is already running." }, { status: 400 });
-    }
+    const { data: existing } = await supabase.from("sessions").select("id").eq("status", "live").eq("subject_id", subjectId).maybeSingle();
+    if (existing) return NextResponse.json({ error: "A live session for this subject is already running." }, { status: 400 });
 
     const passkey = Math.floor(100000 + Math.random() * 900000).toString();
     const now = new Date();
@@ -34,8 +26,14 @@ export async function POST(req: Request) {
       .insert({
         subject_id: subjectId,
         started_by: student.id,
-        passkey, status: "live", duration_minutes: durationMinutes,
-        started_at: now.toISOString(), ends_at: endsAt.toISOString(), total_students: 53,
+        passkey, 
+        status: "live", 
+        duration_minutes: durationMinutes,
+        started_at: now.toISOString(), 
+        ends_at: endsAt.toISOString(), 
+        total_students: 53,
+        cr_lat: lat || null,
+        cr_lng: lng || null
       }).select("id").single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

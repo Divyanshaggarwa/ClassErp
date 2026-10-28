@@ -4,6 +4,20 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Student } from "@/types/db";
 
+// Generate a simple browser fingerprint to prevent sharing phones
+const getDeviceFingerprint = () => {
+  if (typeof window === "undefined") return "";
+  const nav = window.navigator;
+  const screen = window.screen;
+  const str = `${nav.userAgent}|${nav.language}|${screen.colorDepth}|${screen.height}|${screen.width}|${new Date().getTimezoneOffset()}`;
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash = hash & hash;
+  }
+  return Math.abs(hash).toString(16);
+};
+
 export default function StudentDashboard() {
   const router = useRouter();
   const [me, setMe] = useState<Student | null>(null);
@@ -18,7 +32,7 @@ export default function StudentDashboard() {
   const [success, setSuccess] = useState<string | null>(null);
   
   // Timer State
-  const [timeLeft, setTimeLeft] = useState<{ [key: string]: string }>({});
+  const [sessionTimer, setSessionTimer] = useState<{ [key: string]: string }>({});
 
   const fetchData = useCallback(async () => {
     const { data: { user } } = await supabaseBrowser.auth.getUser();
@@ -48,7 +62,7 @@ export default function StudentDashboard() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // REALTIME LISTENER: Bulletproof setup
+  // REALTIME LISTENER: Updates UI instantly
   useEffect(() => {
     const channelId = `student-dash-${Math.random().toString(36).substring(7)}`;
     const channel = supabaseBrowser.channel(channelId)
@@ -64,49 +78,87 @@ export default function StudentDashboard() {
     return () => { supabaseBrowser.removeChannel(channel); };
   }, [fetchData, router]);
 
-  // Timer effect
+  // Live Countdown Timers
   useEffect(() => {
     const active = allSessions.filter(s => s.status === 'live' && new Date(s.ends_at) > new Date());
     if (active.length === 0) return;
     
     const interval = setInterval(() => {
-      const newTimes: { [key: string]: string } = {};
+      const newSessionTimes: { [key: string]: string } = {};
       active.forEach(s => {
         const diff = new Date(s.ends_at).getTime() - new Date().getTime();
         if (diff <= 0) {
-          newTimes[s.id] = "00:00";
+          newSessionTimes[s.id] = "00:00";
         } else {
           const mins = Math.floor(diff / 60000);
           const secs = Math.floor((diff % 60000) / 1000);
-          newTimes[s.id] = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+          newSessionTimes[s.id] = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
         }
       });
-      setTimeLeft(newTimes);
+      setSessionTimer(newSessionTimes);
     }, 1000);
     return () => clearInterval(interval);
   }, [allSessions]);
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null); setSuccess(null); setSubmitting(true);
-
+  // Helper to send the API request
+  const submitAttendance = async (lat: number | null, lng: number | null) => {
     try {
       const res = await fetch("/api/sessions/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passkey }),
+        body: JSON.stringify({ 
+          passkey,
+          studentLat: lat,
+          studentLng: lng,
+          deviceFingerprint: getDeviceFingerprint()
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       
       setSuccess("Attendance marked successfully!");
       setPasskey("");
-      await fetchData(); // Refresh data instantly to hide the input box
+      fetchData(); 
     } catch (err: any) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  // MAIN JOIN HANDLER (Checks the Kill Switch)
+  const handleJoin = (e: React.FormEvent, activeSession: any) => {
+    e.preventDefault();
+    setError(null); setSuccess(null); setSubmitting(true);
+
+    // KILL SWITCH OFF: Skip GPS and submit directly (v1 behavior)
+    if (!activeSession.require_gps) {
+      submitAttendance(null, null);
+      return;
+    }
+
+    // KILL SWITCH ON: Request GPS
+    if (!navigator.geolocation) {
+      submitAttendance(null, null);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        submitAttendance(position.coords.latitude, position.coords.longitude);
+      },
+      (err) => {
+        // GPS Failed (Weak signal or denied)
+        const proceed = window.confirm("GPS signal is weak or disabled. Proceed without location verification? (Your CR may need to verify you).");
+        if (proceed) {
+          submitAttendance(null, null);
+        } else {
+          setError("Please move closer to a window or enable location to mark attendance.");
+          setSubmitting(false);
+        }
+      },
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 0 }
+    );
   };
 
   if (loading || !me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
@@ -115,7 +167,7 @@ export default function StudentDashboard() {
   const activeSessions = allSessions.filter(s => s.status === 'live' && new Date(s.ends_at) > new Date());
   const endedSessions = allSessions.filter(s => s.status === 'ended');
   
-  // History merge
+  // Merge ended sessions with attendance to show History
   const history = endedSessions.map(session => {
     const att = myAttendance.find(a => a.session_id === session.id);
     return { ...session, status: att ? att.status : "absent" };
@@ -125,7 +177,6 @@ export default function StudentDashboard() {
   const presentSessions = history.filter(h => h.status === "present").length;
   const percent = totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 0;
 
-  // Helper to check if a specific session is marked
   const isMarked = (sessionId: string) => myAttendance.some(a => a.session_id === sessionId);
 
   return (
@@ -148,7 +199,7 @@ export default function StudentDashboard() {
                   </span>
                   <span className="text-sm text-text-muted">{activeSession.subjects?.code}</span>
                   <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
-                    {timeLeft[activeSession.id] || "..."} left
+                    {sessionTimer[activeSession.id] || "..."} left
                   </span>
                 </div>
                 <h2 className="text-[22px] font-semibold text-text">{activeSession.subjects?.name}</h2>
@@ -156,13 +207,13 @@ export default function StudentDashboard() {
 
               <div className="w-full md:w-auto bg-surface p-3 rounded-xl border border-primary/10 shadow-sm">
                 {marked ? (
-                  // IF MARKED, SHOW THIS
+                  // IF MARKED, SHOW THIS (Input box disappears)
                   <div className="flex items-center gap-2 text-emerald-600 text-sm font-medium px-6 py-2 bg-emerald-500/5 rounded-lg">
                     <span className="material-symbols-outlined text-[20px]">check_circle</span> Attendance Recorded
                   </div>
                 ) : (
                   // IF NOT MARKED, SHOW INPUT BOX
-                  <form onSubmit={handleJoin} className="flex flex-col sm:flex-row items-center gap-2">
+                  <form onSubmit={(e) => handleJoin(e, activeSession)} className="flex flex-col sm:flex-row items-center gap-2">
                     <input 
                       value={passkey} 
                       onChange={e => setPasskey(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -184,6 +235,7 @@ export default function StudentDashboard() {
         );
       })}
 
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-surface rounded-xl border border-border shadow-sm p-5 flex items-center justify-between">
           <div>
@@ -208,7 +260,7 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* History */}
+      {/* Session History */}
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[20px] font-semibold text-text">Session History</h2>

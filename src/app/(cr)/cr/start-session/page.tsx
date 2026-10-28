@@ -26,25 +26,50 @@ export default function StartSessionPage() {
   }, []);
 
   const handleStart = async () => {
+    // 1. FIX: Check if selected is null to resolve TS error
     if (!selected) return;
+    
     setStarting(true);
     setError(null);
-    try {
-      const res = await fetch("/api/sessions/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subjectId: selected.id, durationMinutes: duration }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to start session");
-      router.push(`/cr/live/${data.sessionId}`);
-    } catch (err: any) {
-      setError(err.message);
+
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by your browser.");
       setStarting(false);
+      return;
     }
+
+    // Get CR's Location
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          // 2. FIX: Use selected!.id or ensure selected is checked above (TS knows it's not null here)
+          const res = await fetch("/api/sessions/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ 
+              subjectId: selected.id, 
+              durationMinutes: duration,
+              lat: position.coords.latitude,
+              lng: position.coords.longitude
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          router.push(`/cr/live/${data.sessionId}`);
+        } catch (err: any) {
+          setError(err.message);
+          setStarting(false);
+        }
+      },
+      (err) => {
+        setError("Location access is required to start the session. Please enable GPS.");
+        setStarting(false);
+      },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+    );
   };
 
-  if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[32px]">progress_activity</span></div>;
+  if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
 
   return (
     <div className="flex flex-col gap-8 animate-in fade-in duration-500">
@@ -59,7 +84,6 @@ export default function StartSessionPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column - Subjects */}
         <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
           <div className="flex items-center justify-between mb-1">
             <h2 className="font-title text-title text-text font-medium">Assigned Curriculum</h2>
@@ -108,7 +132,6 @@ export default function StartSessionPage() {
           </div>
         </div>
 
-        {/* Right Column - Configuration */}
         <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-[104px]">
           <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 flex flex-col gap-6">
             <div className="flex items-center justify-between pb-4 border-b border-border/60">
@@ -155,7 +178,7 @@ export default function StartSessionPage() {
                 <div className="flex items-start gap-2.5 p-3 bg-warning-soft/50 rounded-xl">
                   <span className="material-symbols-outlined text-warning text-[18px] shrink-0 mt-0.5">info</span>
                   <p className="font-caption text-[12px] text-warning-dark leading-relaxed">
-                    Launching will lock previous drafts and broadcast a 6-digit passkey.
+                    Launching will lock previous drafts and broadcast a 6-digit passkey. Ensure Location is enabled.
                   </p>
                 </div>
 
