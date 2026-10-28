@@ -9,7 +9,8 @@ export default function CRHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [resumingId, setResumingId] = useState<string | null>(null);
 
-  const [pdfSessionId, setPdfSessionId] = useState<string | null>(null);
+  // PDF Modal State
+  const [selectedSession, setSelectedSession] = useState<any>(null);
   const [selectedFields, setSelectedFields] = useState<string[]>(['roll', 'name', 'erp', 'status']);
 
   const availableFields = [
@@ -26,7 +27,7 @@ export default function CRHistoryPage() {
   const fetchSessions = useCallback(async () => {
     const { data } = await supabaseBrowser
       .from("sessions")
-      .select("*, subjects(name, code)")
+      .select("*, subjects(name, code, faculty, faculty_whatsapp)")
       .order("started_at", { ascending: false });
     if (data) setSessions(data);
     setLoading(false);
@@ -34,7 +35,7 @@ export default function CRHistoryPage() {
 
   useEffect(() => { fetchSessions(); }, [fetchSessions]);
 
-  // REALTIME LISTENER
+  // REALTIME LISTENER FOR HISTORY
   useEffect(() => {
     const channel = supabaseBrowser.channel(`cr-history-live-${Math.random().toString(36).substring(7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchSessions())
@@ -66,10 +67,61 @@ export default function CRHistoryPage() {
     );
   };
 
+  // 1. DOWNLOAD ONLY
   const handleDownloadPdf = () => {
-    if (!pdfSessionId || selectedFields.length === 0) return;
-    window.open(`/api/pdf/${pdfSessionId}?fields=${selectedFields.join(',')}`, '_blank');
-    setPdfSessionId(null);
+    if (!selectedSession || selectedFields.length === 0) return;
+    window.open(`/api/pdf/${selectedSession.id}?fields=${selectedFields.join(',')}`, '_blank');
+    setSelectedSession(null);
+  };
+
+    // 2. DOWNLOAD + OPEN WHATSAPP
+  // 2. NATIVE SHARE (PDF + Text) - ONE CLICK
+  const handleSendWhatsApp = async () => {
+    if (!selectedSession || selectedFields.length === 0) return;
+
+    try {
+      // 1. Fetch the generated PDF from your API as a Blob
+      const response = await fetch(`/api/pdf/${selectedSession.id}?fields=${selectedFields.join(',')}`);
+      const blob = await response.blob();
+
+      // 2. Create a File object
+      const subjectName = selectedSession.subjects?.name || "Class";
+      const fileName = `Attendance_${subjectName.replace(/\s+/g, '_')}.pdf`;
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+
+      // 3. Prepare the text message
+      const dateStr = new Date(selectedSession.started_at).toLocaleDateString();
+      const facultyName = selectedSession.subjects?.faculty || "Sir/Ma'am";
+      const textMessage = `Hello ${facultyName},\n\nPlease find attached the attendance report for ${subjectName} (${dateStr}).\n\nRegards,\nClass Representative`;
+
+      // 4. Trigger the Native Share Menu
+      if (navigator.share) {
+        await navigator.share({
+          title: `Attendance Report - ${subjectName}`,
+          text: textMessage,
+          files: [file],
+        });
+      } else {
+        // Fallback for older browsers
+        alert("Your browser does not support direct file sharing. The PDF will be downloaded. Please attach it manually in WhatsApp.");
+        
+        // Trigger download
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = fileName;
+        link.click();
+        
+        // Open WhatsApp Web/App with text
+        const phone = selectedSession.subjects?.faculty_whatsapp?.replace(/\D/g, '') || "";
+        const waUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(textMessage)}` : `https://wa.me/?text=${encodeURIComponent(textMessage)}`;
+        window.open(waUrl, '_blank');
+      }
+    } catch (error) {
+      console.error("Error sharing:", error);
+      alert("Failed to share the PDF. Please try downloading it manually.");
+    } finally {
+      setSelectedSession(null);
+    }
   };
 
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
@@ -142,10 +194,10 @@ export default function CRHistoryPage() {
                             Resume
                           </button>
                           <button 
-                            onClick={() => setPdfSessionId(session.id)} 
+                            onClick={() => setSelectedSession(session)} 
                             className="h-8 px-3.5 rounded-md text-text-muted hover:bg-surface-container text-xs font-medium transition-colors border border-border bg-surface shadow-sm flex items-center gap-1.5"
                           >
-                            <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> PDF
+                            <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> Export
                           </button>
                         </>
                       )}
@@ -158,20 +210,21 @@ export default function CRHistoryPage() {
         </div>
       </div>
 
-      {pdfSessionId && (
+      {/* PDF Customization Modal */}
+      {selectedSession && (
         <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden">
+          <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-5 border-b border-border/60 flex items-center justify-between bg-surface/50">
               <div>
-                <h3 className="text-[18px] font-semibold text-text">Customize PDF Report</h3>
-                <p className="text-xs text-text-muted mt-0.5">Select the columns to include for present students.</p>
+                <h3 className="text-[18px] font-semibold text-text">Customize Report</h3>
+                <p className="text-xs text-text-muted mt-0.5">{selectedSession.subjects?.name}</p>
               </div>
-              <button onClick={() => setPdfSessionId(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-subtle transition-colors">
+              <button onClick={() => setSelectedSession(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-subtle transition-colors">
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
             
-            <div className="p-5 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+            <div className="p-5 flex flex-col gap-2 overflow-y-auto">
               {availableFields.map(field => (
                 <label key={field.id} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-surface-subtle cursor-pointer transition-colors border border-transparent hover:border-border/50">
                   <input 
@@ -185,15 +238,28 @@ export default function CRHistoryPage() {
               ))}
             </div>
 
-            <div className="p-5 border-t border-border/60 bg-surface-subtle/30 flex justify-end gap-3">
-              <button onClick={() => setPdfSessionId(null)} className="h-9 px-4 rounded-lg border border-border bg-surface text-text text-sm font-medium hover:bg-surface-subtle transition-colors">Cancel</button>
+            <div className="p-5 border-t border-border/60 bg-surface-subtle/30 flex flex-col gap-2">
               <button 
-                onClick={handleDownloadPdf} 
+                onClick={handleSendWhatsApp} 
                 disabled={selectedFields.length === 0}
-                className="h-9 px-5 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                className="w-full h-10 rounded-lg bg-[#25D366] text-white text-sm font-medium hover:bg-[#20b858] transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <span className="material-symbols-outlined text-[18px]">download</span> Download PDF
+                <span className="material-symbols-outlined text-[20px]">chat</span> Send to Faculty WhatsApp
               </button>
+              
+              <div className="flex justify-end gap-3 mt-1">
+                <button onClick={() => setSelectedSession(null)} className="h-9 px-4 rounded-lg border border-border bg-surface text-text text-sm font-medium hover:bg-surface-subtle transition-colors">Cancel</button>
+                <button 
+                  onClick={handleDownloadPdf} 
+                  disabled={selectedFields.length === 0}
+                  className="h-9 px-5 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[18px]">download</span> Download Only
+                </button>
+              </div>
+              <p className="text-[10px] text-text-muted text-center mt-1">
+                Note: WhatsApp will open with a pre-written message. You must attach the PDF that just downloaded.
+              </p>
             </div>
           </div>
         </div>
