@@ -9,16 +9,27 @@ const NAV_ITEMS = [
   { path: "/student/dashboard", label: "Dashboard", icon: "dashboard" },
   { path: "/student/live", label: "Live Session", icon: "sensors" },
   { path: "/student/vault", label: "Class Vault", icon: "folder_shared" },
-  { path: "/student/analytics", label: "My Analytics", icon: "bar_chart" }, // <-- ADDED
+  { path: "/student/analytics", label: "My Analytics", icon: "bar_chart" },
   { path: "/student/forms", label: "Data Collection", icon: "assignment" },
 ];
+
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [me, setMe] = useState<Student | null>(null);
+  const [isDark, setIsDark] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
+    const savedTheme = localStorage.getItem("classerp-theme");
+    if (savedTheme === "dark") {
+      setIsDark(true);
+      document.documentElement.classList.add("dark");
+    } else {
+      setIsDark(false);
+      document.documentElement.classList.remove("dark");
+    }
+
     (async () => {
       const { data: { user } } = await supabaseBrowser.auth.getUser();
       if (user) {
@@ -28,8 +39,19 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     })();
   }, []);
 
-  // Close mobile menu on route change
   useEffect(() => { setIsMobileMenuOpen(false); }, [pathname]);
+
+  const toggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    if (nextDark) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("classerp-theme", "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("classerp-theme", "light");
+    }
+  };
 
   const handleLogout = async () => {
     await supabaseBrowser.auth.signOut();
@@ -42,7 +64,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     return parts[parts.length - 1].split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
 
-  if (!me) return <div className="min-h-screen bg-bg flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
+  if (!me) return <div className="min-h-screen bg-bg flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[32px]">progress_activity</span></div>;
 
   return (
     <div className="min-h-screen bg-bg flex">
@@ -52,7 +74,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         <div className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-sm transition-opacity" onClick={() => setIsMobileMenuOpen(false)} />
       )}
 
-      {/* Sidebar (Responsive) */}
+      {/* Sidebar */}
       <aside className={`fixed left-0 top-0 h-full w-[260px] bg-surface border-r border-border z-50 flex flex-col justify-between transition-transform duration-300 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="flex flex-col">
           <div className="h-[72px] px-6 flex items-center justify-between border-b border-border/60">
@@ -74,7 +96,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             </div>
           </div>
 
-          <nav className="flex flex-col gap-1 px-4 mt-2">
+          <nav className="flex flex-col gap-1 px-4 mt-2 overflow-y-auto max-h-[calc(100vh-250px)]">
             {NAV_ITEMS.map((item) => {
               const isActive = pathname.startsWith(item.path);
               return (
@@ -106,13 +128,36 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             <span className="material-symbols-outlined text-[16px] opacity-40 hidden sm:block">chevron_right</span>
             <span className="font-body-sm-medium text-text">{getBreadcrumb()}</span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="font-body-sm-medium text-text hidden sm:block">{me.full_name}</span>
-            <div className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-title text-sm md:text-base">
-              {me.full_name.charAt(0)}
+
+          <div className="flex items-center gap-4">
+            {/* FORCE REFRESH BUTTON */}
+            <button 
+              onClick={() => {
+                router.refresh();
+                window.location.reload();
+              }} 
+              className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-subtle transition-colors"
+              title="Force Refresh Data"
+            >
+              <span className="material-symbols-outlined text-[20px]">refresh</span>
+            </button>
+
+            {/* DARK MODE TOGGLE */}
+            <button onClick={toggleTheme} className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-subtle transition-colors">
+              <span className="material-symbols-outlined text-[20px]">{isDark ? "light_mode" : "dark_mode"}</span>
+            </button>
+            
+            <div className="h-6 w-px bg-border/80"></div>
+            
+            <div className="flex items-center gap-3">
+              <span className="font-body-sm-medium text-text hidden sm:block">{me.full_name}</span>
+              <div className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-title text-sm md:text-base">
+                {me.full_name.charAt(0)}
+              </div>
             </div>
           </div>
         </header>
+        
         <main className="flex-1 p-4 md:p-8 max-w-[1400px] mx-auto w-full">
           {children}
         </main>

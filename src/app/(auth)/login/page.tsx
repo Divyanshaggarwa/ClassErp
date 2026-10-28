@@ -11,9 +11,15 @@ export default function LoginPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Replace ONLY the `submit` function inside your existing login page:
+  // Forgot Password Modal State
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [resetErp, setResetErp] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetMsg, setResetMsg] = useState<{ type: 'error' | 'success', text: string } | null>(null);
 
-     const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null); 
     setLoading(true);
@@ -32,43 +38,59 @@ export default function LoginPage() {
       return; 
     }
     
-    // 1. Fetch user
     const { data: { user } } = await supabaseBrowser.auth.getUser();
-    
-    // 2. Fetch student data to determine NEXT step instantly
     if (user) {
       const { data: student } = await supabaseBrowser
         .from("students").select("must_change_password, profile_completed, is_cr")
         .eq("auth_user_id", user.id).single();
 
-      if (student?.must_change_password) {
-        window.location.href = "/change-password"; // Hard redirect
-      } else if (!student?.profile_completed) {
-        window.location.href = "/complete-profile"; // Hard redirect
-      } else {
-        window.location.href = student.is_cr ? "/cr/dashboard" : "/student/dashboard";
-      }
-    } else {
-      window.location.href = "/login";
+      if (student?.must_change_password) window.location.href = "/change-password";
+      else if (!student?.profile_completed) window.location.href = "/complete-profile";
+      else window.location.href = student.is_cr ? "/cr/dashboard" : "/student/dashboard";
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetLoading(true);
+    setResetMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ erpId: resetErp, verificationCode, newPassword }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error);
+
+      setResetMsg({ type: 'success', text: "Password reset successfully! You can now log in." });
+      setTimeout(() => {
+        setIsForgotOpen(false);
+        setResetMsg(null);
+        setResetErp(""); setVerificationCode(""); setNewPassword("");
+      }, 3000);
+    } catch (error: any) {
+      setResetMsg({ type: 'error', text: error.message });
+    } finally {
+      setResetLoading(false);
     }
   };
 
   return (
     <div className="min-h-screen bg-bg flex">
-      {/* Left Panel - Premium Branding */}
+      {/* Left Branding Panel */}
       <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-indigo-900 via-primary-container to-indigo-950 flex-col justify-between p-14 relative overflow-hidden text-white">
         <div className="absolute top-[-10%] left-[-10%] w-[600px] h-[600px] bg-indigo-500/30 blur-[140px] rounded-full pointer-events-none"></div>
         <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-purple-500/20 blur-[120px] rounded-full pointer-events-none"></div>
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_50%,#000_20%,transparent_100%)] pointer-events-none"></div>
 
-        <div className="relative z-10">
-          <Logo isWhite={true} />
-        </div>
+        <div className="relative z-10"><Logo isWhite={true} /></div>
 
         <div className="relative z-10 max-w-md">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-white font-caption text-caption mb-8 backdrop-blur-md shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse shadow-[0_0_8px_var(--success)]"></span>
-            System Secure & Online
+            <span className="w-2 h-2 rounded-full bg-success animate-pulse shadow-[0_0_8px_var(--success)]"></span> System Secure & Online
           </div>
           <h1 className="font-display text-[42px] font-bold tracking-tight mb-5 leading-tight text-transparent bg-clip-text bg-gradient-to-r from-white to-white/70">
             Calm, trustworthy attendance.
@@ -76,23 +98,6 @@ export default function LoginPage() {
           <p className="font-body text-[16px] text-white/70 mb-10 leading-relaxed">
             A modern, paperless approach to university attendance. Real-time session tracking, secure passkeys, and instant analytics.
           </p>
-          
-          <div className="flex flex-col gap-4">
-             <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md transition-all hover:bg-white/10 hover:border-white/20 group">
-                <div className="w-12 h-12 rounded-xl bg-indigo-500/30 flex items-center justify-center text-indigo-200 group-hover:scale-110 transition-transform"><span className="material-symbols-outlined text-[24px]">check_circle</span></div>
-                <div>
-                  <div className="font-body-medium text-white font-medium">Real-time Live Board</div>
-                  <div className="font-caption text-white/50 text-[12px] mt-0.5">Instant student presence synchronization</div>
-                </div>
-             </div>
-             <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md transition-all hover:bg-white/10 hover:border-white/20 group">
-                <div className="w-12 h-12 rounded-xl bg-purple-500/30 flex items-center justify-center text-purple-200 group-hover:scale-110 transition-transform"><span className="material-symbols-outlined text-[24px]">pin</span></div>
-                <div>
-                  <div className="font-body-medium text-white font-medium">Dynamic Passkeys</div>
-                  <div className="font-caption text-white/50 text-[12px] mt-0.5">Secure, time-limited session codes</div>
-                </div>
-             </div>
-          </div>
         </div>
 
         <div className="relative z-10 font-caption text-white/40 flex items-center justify-between border-t border-white/10 pt-6">
@@ -111,7 +116,7 @@ export default function LoginPage() {
           <div className="flex flex-col gap-2">
             <h2 className="font-headline text-[28px] font-bold text-text tracking-tight">Welcome back</h2>
             <p className="font-body-sm text-body-sm text-text-muted leading-relaxed">
-              Enter your credentials to access your dashboard. First-time users should use their assigned ERP ID as the password.
+              Enter your credentials to access your dashboard.
             </p>
           </div>
 
@@ -128,7 +133,7 @@ export default function LoginPage() {
             <label className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-caption text-caption text-text-muted font-bold uppercase tracking-wider">Password</span>
-                <a href="#" className="font-caption text-caption text-primary font-medium hover:underline">Forgot?</a>
+                <button type="button" onClick={() => setIsForgotOpen(true)} className="font-caption text-caption text-primary font-medium hover:underline">Forgot?</button>
               </div>
               <div className="relative">
                 <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-text-muted text-[20px]">lock</span>
@@ -151,6 +156,52 @@ export default function LoginPage() {
           </form>
         </div>
       </div>
+
+      {/* FORGOT PASSWORD MODAL */}
+      {isForgotOpen && (
+        <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md overflow-hidden">
+            <div className="p-5 border-b border-border flex items-center justify-between bg-surface-subtle/50">
+              <div>
+                <h3 className="text-lg font-semibold text-text">Reset Password</h3>
+                <p className="text-xs text-text-muted mt-0.5">Verify your identity to set a new password.</p>
+              </div>
+              <button onClick={() => setIsForgotOpen(false)} className="text-text-muted hover:text-text"><span className="material-symbols-outlined">close</span></button>
+            </div>
+            
+            <form onSubmit={handleForgotSubmit} className="p-5 flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">ERP ID</span>
+                <input required value={resetErp} onChange={e => setResetErp(e.target.value)} placeholder="Your ERP ID" className="h-10 px-3 rounded-lg bg-surface-subtle border border-border text-sm font-mono" />
+              </label>
+              
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Verification</span>
+                <input required value={verificationCode} onChange={e => setVerificationCode(e.target.value)} placeholder="Registered Mobile No. or Univ Roll No." className="h-10 px-3 rounded-lg bg-surface-subtle border border-border text-sm font-mono" />
+                <span className="text-[10px] text-text-muted">Enter the mobile number or university roll number registered with the university.</span>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">New Password</span>
+                <input required type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Minimum 6 characters" className="h-10 px-3 rounded-lg bg-surface-subtle border border-border text-sm" />
+              </label>
+
+              {resetMsg && (
+                <div className={`px-3 py-2 rounded-lg text-sm font-medium ${resetMsg.type === 'error' ? 'bg-danger-soft text-danger' : 'bg-emerald-500/10 text-emerald-600'}`}>
+                  {resetMsg.text}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 mt-2">
+                <button type="button" onClick={() => setIsForgotOpen(false)} className="h-9 px-4 rounded-lg border border-border text-text text-sm hover:bg-surface-subtle">Cancel</button>
+                <button type="submit" disabled={resetLoading} className="h-9 px-5 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary-container disabled:opacity-50">
+                  {resetLoading ? "Resetting..." : "Reset Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

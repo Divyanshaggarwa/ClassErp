@@ -34,7 +34,7 @@ export default function CRVaultPage() {
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
 
-  // REALTIME LISTENER FOR VAULT
+  // REALTIME LISTENER
   useEffect(() => {
     const channel = supabaseBrowser.channel(`cr-vault-live-${Math.random().toString(36).substring(7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vault_items' }, () => fetchItems())

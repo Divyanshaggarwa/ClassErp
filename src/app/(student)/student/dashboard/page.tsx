@@ -1,81 +1,77 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Student } from "@/types/db";
 
 export default function StudentDashboard() {
+  const router = useRouter();
   const [me, setMe] = useState<Student | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
-  const [activeSessions, setActiveSessions] = useState<any[]>([]);
+  const [allSessions, setAllSessions] = useState<any[]>([]);
+  const [myAttendance, setMyAttendance] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   
+  // Form State
   const [passkey, setPasskey] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  
+  // Timer State
   const [timeLeft, setTimeLeft] = useState<{ [key: string]: string }>({});
 
   const fetchData = useCallback(async () => {
     const { data: { user } } = await supabaseBrowser.auth.getUser();
     if (!user) return;
     
-    // 1. Get Student Profile
+    // 1. Fetch Student Profile
     const { data: student } = await supabaseBrowser.from("students").select("*").eq("auth_user_id", user.id).single();
     setMe(student);
     if (!student) return;
 
-    // 2. Fetch ALL Ended Sessions (This ensures history is never empty)
-    const { data: allSessions } = await supabaseBrowser
+    // 2. Fetch ALL Sessions (Live and Ended)
+    const { data: sData } = await supabaseBrowser
       .from("sessions")
       .select("*, subjects(name, code)")
-      .eq("status", "ended")
       .order("started_at", { ascending: false });
+    setAllSessions(sData || []);
 
-    // 3. Fetch this Student's Attendance Records
-    const { data: myAtt } = await supabaseBrowser
+    // 3. Fetch ALL of this student's attendance records
+    const { data: aData } = await supabaseBrowser
       .from("attendance")
-      .select("session_id, status, marked_at")
+      .select("*")
       .eq("student_id", student.id);
+    setMyAttendance(aData || []);
 
-    // 4. Merge them: If a student has no attendance record, they are 'Absent' by default
-    const mergedHistory = (allSessions || []).map(session => {
-      const attRecord = (myAtt || []).find(a => a.session_id === session.id);
-      return {
-        ...session,
-        status: attRecord ? attRecord.status : "absent",
-        marked_at: attRecord?.marked_at
-      };
-    });
-
-    setHistory(mergedHistory);
-
-    // 5. Fetch Active Live Sessions
-    const { data: liveData } = await supabaseBrowser
-      .from("sessions")
-      .select("*, subjects(name, code)")
-      .eq("status", "live")
-      .order("started_at", { ascending: false });
-    
-    const validSessions = (liveData || []).filter(s => new Date(s.ends_at) > new Date());
-    setActiveSessions(validSessions);
+    setLoading(false);
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // Unique channel for real-time updates
+  // REALTIME LISTENER: Bulletproof setup
   useEffect(() => {
-    const channelId = `student-dashboard-${Math.random().toString(36).substring(7)}`;
+    const channelId = `student-dash-${Math.random().toString(36).substring(7)}`;
     const channel = supabaseBrowser.channel(channelId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => fetchData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => {
+        fetchData();
+        router.refresh();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => {
+        fetchData();
+        router.refresh();
+      })
       .subscribe();
     return () => { supabaseBrowser.removeChannel(channel); };
-  }, [fetchData]);
+  }, [fetchData, router]);
 
+  // Timer effect
   useEffect(() => {
-    if (activeSessions.length === 0) return;
+    const active = allSessions.filter(s => s.status === 'live' && new Date(s.ends_at) > new Date());
+    if (active.length === 0) return;
+    
     const interval = setInterval(() => {
       const newTimes: { [key: string]: string } = {};
-      activeSessions.forEach(s => {
+      active.forEach(s => {
         const diff = new Date(s.ends_at).getTime() - new Date().getTime();
         if (diff <= 0) {
           newTimes[s.id] = "00:00";
@@ -88,7 +84,7 @@ export default function StudentDashboard() {
       setTimeLeft(newTimes);
     }, 1000);
     return () => clearInterval(interval);
-  }, [activeSessions]);
+  }, [allSessions]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,9 +99,9 @@ export default function StudentDashboard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       
-      setSuccess("Attendance marked!");
+      setSuccess("Attendance marked successfully!");
       setPasskey("");
-      fetchData();
+      await fetchData(); // Refresh data instantly to hide the input box
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -113,11 +109,24 @@ export default function StudentDashboard() {
     }
   };
 
-  if (!me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
+  if (loading || !me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
+
+  // --- DATA PROCESSING ---
+  const activeSessions = allSessions.filter(s => s.status === 'live' && new Date(s.ends_at) > new Date());
+  const endedSessions = allSessions.filter(s => s.status === 'ended');
+  
+  // History merge
+  const history = endedSessions.map(session => {
+    const att = myAttendance.find(a => a.session_id === session.id);
+    return { ...session, status: att ? att.status : "absent" };
+  });
 
   const totalSessions = history.length;
   const presentSessions = history.filter(h => h.status === "present").length;
   const percent = totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 0;
+
+  // Helper to check if a specific session is marked
+  const isMarked = (sessionId: string) => myAttendance.some(a => a.session_id === sessionId);
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in duration-500">
@@ -126,9 +135,9 @@ export default function StudentDashboard() {
         <p className="text-base text-text-muted mt-1">Mark your attendance and view your history.</p>
       </div>
 
-      {/* Live Sessions (Gentle gradient highlight) */}
+      {/* Live Sessions */}
       {activeSessions.map((activeSession) => {
-        const alreadyMarked = history.find(h => h.id === activeSession.id && h.status === "present");
+        const marked = isMarked(activeSession.id);
         return (
           <div key={activeSession.id} className="bg-gradient-to-r from-indigo-500/10 via-primary/5 to-transparent border border-primary/20 rounded-2xl p-5 shadow-sm relative overflow-hidden">
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 relative z-10">
@@ -138,17 +147,21 @@ export default function StudentDashboard() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE NOW
                   </span>
                   <span className="text-sm text-text-muted">{activeSession.subjects?.code}</span>
-                  <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">{timeLeft[activeSession.id] || "..."} left</span>
+                  <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
+                    {timeLeft[activeSession.id] || "..."} left
+                  </span>
                 </div>
                 <h2 className="text-[22px] font-semibold text-text">{activeSession.subjects?.name}</h2>
               </div>
 
               <div className="w-full md:w-auto bg-surface p-3 rounded-xl border border-primary/10 shadow-sm">
-                {alreadyMarked ? (
-                  <div className="flex items-center gap-2 text-emerald-600 text-sm font-medium px-4 py-1">
-                    <span className="material-symbols-outlined text-[20px]">check_circle</span> Recorded
+                {marked ? (
+                  // IF MARKED, SHOW THIS
+                  <div className="flex items-center gap-2 text-emerald-600 text-sm font-medium px-6 py-2 bg-emerald-500/5 rounded-lg">
+                    <span className="material-symbols-outlined text-[20px]">check_circle</span> Attendance Recorded
                   </div>
                 ) : (
+                  // IF NOT MARKED, SHOW INPUT BOX
                   <form onSubmit={handleJoin} className="flex flex-col sm:flex-row items-center gap-2">
                     <input 
                       value={passkey} 
@@ -195,7 +208,7 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* History (Colored Subject Names) */}
+      {/* History */}
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[20px] font-semibold text-text">Session History</h2>
@@ -231,7 +244,6 @@ export default function StudentDashboard() {
                   </div>
                   
                   <div className="self-end sm:self-auto">
-                    {/* SMALL PRESENT / ABSENT TAGS */}
                     {record.status === "present" ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 text-[11px] font-semibold tracking-wide uppercase">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Present

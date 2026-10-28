@@ -23,7 +23,7 @@ export default function StudentsDirectoryPage() {
 
   useEffect(() => { fetchStudents(); }, [fetchStudents]);
 
-  // REALTIME LISTENER FOR STUDENTS
+  // REALTIME LISTENER
   useEffect(() => {
     const channel = supabaseBrowser.channel(`cr-students-live-${Math.random().toString(36).substring(7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => fetchStudents())
@@ -39,7 +39,8 @@ export default function StudentsDirectoryPage() {
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
 
   const filteredStudents = students.filter(s => 
-    s.full_name.toLowerCase().includes(search.toLowerCase()) || s.erp_id.includes(search)
+    s.full_name.toLowerCase().includes(search.toLowerCase()) || 
+    s.erp_id.includes(search)
   );
 
   const completedCount = students.filter(s => s.profile_completed).length;

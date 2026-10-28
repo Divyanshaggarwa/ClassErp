@@ -34,7 +34,7 @@ export default function CRHistoryPage() {
 
   useEffect(() => { fetchSessions(); }, [fetchSessions]);
 
-  // REALTIME LISTENER FOR HISTORY
+  // REALTIME LISTENER
   useEffect(() => {
     const channel = supabaseBrowser.channel(`cr-history-live-${Math.random().toString(36).substring(7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => fetchSessions())

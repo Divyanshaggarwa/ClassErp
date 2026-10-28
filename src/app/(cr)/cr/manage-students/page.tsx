@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
 
 export default function ManageStudentsPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
@@ -42,13 +43,16 @@ export default function ManageStudentsPage() {
   }, [isUnlocked]);
 
   useEffect(() => { fetchStudents(); }, [fetchStudents]);
-    useEffect(() => {
+
+  // REALTIME LISTENER: Updates table instantly if a student changes their profile
+  useEffect(() => {
     if (!isUnlocked) return;
     const channel = supabaseBrowser.channel(`cr-master-db-live-${Math.random().toString(36).substring(7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => fetchStudents())
       .subscribe();
     return () => { supabaseBrowser.removeChannel(channel); };
   }, [fetchStudents, isUnlocked]);
+
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
     if (passwordInput === "admin123") {
@@ -63,6 +67,8 @@ export default function ManageStudentsPage() {
     setEditForm({ ...student, custom_data: student.custom_data || {} });
     setIsEditOpen(true);
   };
+
+  const router = useRouter();
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,21 +85,42 @@ export default function ManageStudentsPage() {
     };
 
     const { data, error } = await supabaseBrowser
-      .from("students")
-      .update(payload)
-      .eq("id", editingStudent.id)
-      .select();
+    .from("students")
+    .update(payload)
+    .eq("id", editingStudent.id)
+    .select();
 
-    if (error) {
-      alert("❌ Error saving to database: " + error.message);
-    } else if (!data || data.length === 0) {
-      alert("❌ Update failed. You might not have permission (RLS).");
-    } else {
-      alert("✅ Database updated successfully!");
-      setIsEditOpen(false);
-      fetchStudents();
+  if (error) {
+    alert("❌ Error: " + error.message);
+  } else {
+    alert("✅ Database updated successfully!");
+    setIsEditOpen(false);
+    
+    // Force fetch fresh data and clear Next.js cache
+    fetchStudents(); 
+    router.refresh(); 
+  }
+  setIsSaving(false);
+  };
+
+  // --- RESET PASSWORD LOGIC ---
+  const handleResetPassword = async (studentId: string, erpId: string, name: string) => {
+    if (!confirm(`Reset password for ${name}? Their new password will be their ERP ID (${erpId}).`)) return;
+    
+    try {
+      const res = await fetch("/api/admin/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId, erpId }),
+      });
+      const data = await res.json();
+      
+      if (!res.ok) throw new Error(data.error);
+      
+      alert(`✅ Password for ${name} reset to: ${erpId}\nThey will be forced to change it on next login.`);
+    } catch (err: any) {
+      alert("❌ Reset failed: " + err.message);
     }
-    setIsSaving(false);
   };
 
   // --- ADD STUDENT LOGIC ---
@@ -225,6 +252,12 @@ export default function ManageStudentsPage() {
                   </td>
                   <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
                     <button onClick={() => openEditor(s)} className="h-7 px-3 rounded bg-surface border border-border text-text text-xs hover:bg-surface-subtle">Edit</button>
+                    
+                    {/* RESET PASSWORD BUTTON */}
+                    <button onClick={() => handleResetPassword(s.id, s.erp_id, s.full_name)} className="h-7 px-2.5 rounded bg-warning-soft text-warning text-xs hover:bg-warning hover:text-white transition-colors flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">key</span> Reset
+                    </button>
+                    
                     <button onClick={() => handleDelete(s.id, s.full_name)} className="h-7 px-2 rounded bg-danger/10 text-danger text-xs hover:bg-danger hover:text-white transition-colors"><span className="material-symbols-outlined text-[14px]">delete</span></button>
                   </td>
                 </tr>
@@ -292,7 +325,7 @@ export default function ManageStudentsPage() {
         </div>
       )}
 
-      {/* EDIT MODAL (Same as before) */}
+      {/* EDIT STUDENT MODAL */}
       {isEditOpen && editingStudent && (
         <div className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
