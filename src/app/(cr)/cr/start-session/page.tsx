@@ -25,48 +25,28 @@ export default function StartSessionPage() {
     })();
   }, []);
 
-  const handleStart = async () => {
-    // 1. FIX: Check if selected is null to resolve TS error
+    const handleStart = async () => {
     if (!selected) return;
-    
     setStarting(true);
     setError(null);
 
-    if (!navigator.geolocation) {
-      setError("Geolocation is not supported by your browser.");
+    try {
+      const res = await fetch("/api/sessions/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          subjectId: selected.id, 
+          durationMinutes: duration,
+          // We don't send lat/lng anymore
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      router.push(`/cr/live/${data.sessionId}`);
+    } catch (err: any) {
+      setError(err.message);
       setStarting(false);
-      return;
     }
-
-    // Get CR's Location
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          // 2. FIX: Use selected!.id or ensure selected is checked above (TS knows it's not null here)
-          const res = await fetch("/api/sessions/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-              subjectId: selected.id, 
-              durationMinutes: duration,
-              lat: position.coords.latitude,
-              lng: position.coords.longitude
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
-          router.push(`/cr/live/${data.sessionId}`);
-        } catch (err: any) {
-          setError(err.message);
-          setStarting(false);
-        }
-      },
-      (err) => {
-        setError("Location access is required to start the session. Please enable GPS.");
-        setStarting(false);
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-    );
   };
 
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;

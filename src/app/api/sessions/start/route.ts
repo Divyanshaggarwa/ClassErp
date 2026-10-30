@@ -10,8 +10,8 @@ export async function POST(req: Request) {
     const { data: student } = await supabase.from("students").select("id, is_cr").eq("auth_user_id", user.id).single();
     if (!student?.is_cr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    // Receive lat & lng from the CR's browser
-    const { subjectId, durationMinutes, lat, lng } = await req.json();
+    // Lat & Lng are now ignored to prevent blocking
+    const { subjectId, durationMinutes } = await req.json();
     if (!subjectId || !durationMinutes) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
 
     const { data: existing } = await supabase.from("sessions").select("id").eq("status", "live").eq("subject_id", subjectId).maybeSingle();
@@ -32,8 +32,9 @@ export async function POST(req: Request) {
         started_at: now.toISOString(), 
         ends_at: endsAt.toISOString(), 
         total_students: 53,
-        cr_lat: lat || null,
-        cr_lng: lng || null
+        // We explicitly set these to null since GPS is on hold
+        cr_lat: null, 
+        cr_lng: null 
       }).select("id").single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

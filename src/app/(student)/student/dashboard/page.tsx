@@ -127,38 +127,12 @@ export default function StudentDashboard() {
   };
 
   // MAIN JOIN HANDLER (Checks the Kill Switch)
-  const handleJoin = (e: React.FormEvent, activeSession: any) => {
+    const handleJoin = (e: React.FormEvent, activeSession: any) => {
     e.preventDefault();
     setError(null); setSuccess(null); setSubmitting(true);
 
-    // KILL SWITCH OFF: Skip GPS and submit directly (v1 behavior)
-    if (!activeSession.require_gps) {
-      submitAttendance(null, null);
-      return;
-    }
-
-    // KILL SWITCH ON: Request GPS
-    if (!navigator.geolocation) {
-      submitAttendance(null, null);
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        submitAttendance(position.coords.latitude, position.coords.longitude);
-      },
-      (err) => {
-        // GPS Failed (Weak signal or denied)
-        const proceed = window.confirm("GPS signal is weak or disabled. Proceed without location verification? (Your CR may need to verify you).");
-        if (proceed) {
-          submitAttendance(null, null);
-        } else {
-          setError("Please move closer to a window or enable location to mark attendance.");
-          setSubmitting(false);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 4000, maximumAge: 0 }
-    );
+    // Submit directly without asking for GPS
+    submitAttendance(null, null); 
   };
 
   if (loading || !me) return <div className="min-h-[60vh] flex items-center justify-center"><span className="material-symbols-outlined animate-spin text-primary text-[28px]">progress_activity</span></div>;
