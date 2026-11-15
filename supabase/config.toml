@@ -1,0 +1,7 @@
+project_id = "classerp"
+
+[functions.mobile-admin]
+verify_jwt = true
+
+[functions.announcement-push]
+verify_jwt = false

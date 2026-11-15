@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "ClassERP",
+    "slug": "classerp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "classerp",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "dev.classerp.app",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      "expo-secure-store",
+      "expo-sharing"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "199615a1-332b-4ef4-a5a2-a8300c303643"
+      }
+    },
+    "owner": "divyanshaggarw"
+  }
+}

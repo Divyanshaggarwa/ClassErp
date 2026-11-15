@@ -46,7 +46,7 @@ export default function StudentDashboard() {
     // 2. Fetch ALL Sessions (Live and Ended)
     const { data: sData } = await supabaseBrowser
       .from("sessions")
-      .select("*, subjects(name, code)")
+      .select("id, subject_id, status, started_at, ends_at, ended_at, subjects(name, code)")
       .order("started_at", { ascending: false });
     setAllSessions(sData || []);
 

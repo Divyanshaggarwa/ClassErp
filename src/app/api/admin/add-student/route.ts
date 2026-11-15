@@ -3,7 +3,7 @@ import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
 
 export async function POST(req: Request) {
   try {
-    const supabase = supabaseServer();
+    const supabase = supabaseServer(req);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

@@ -28,7 +28,7 @@ export default function StudentLivePage() {
     // 2. Fetch Active Sessions
     const { data: liveData } = await supabaseBrowser
       .from("sessions")
-      .select("*, subjects(name, code)")
+      .select("id, subject_id, status, started_at, ends_at, subjects(name, code)")
       .eq("status", "live")
       .order("started_at", { ascending: false });
 

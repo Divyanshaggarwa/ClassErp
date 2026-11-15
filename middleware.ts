@@ -4,6 +4,18 @@ import { createServerClient } from "@supabase/ssr";
 
 export async function middleware(req: NextRequest) {
   const res = NextResponse.next();
+  const { pathname } = req.nextUrl;
+  const isSessionApiRoute =
+    pathname === "/api/sessions/start" ||
+    pathname === "/api/sessions/join" ||
+    /^\/api\/sessions\/[^/]+(?:\/override)?$/.test(pathname);
+  const isMobileApiRoute =
+    pathname === "/api/export-master" ||
+    pathname === "/api/admin/add-student" ||
+    pathname === "/api/admin/reset-password" ||
+    /^\/api\/pdf\/[^/]+$/.test(pathname) ||
+    /^\/api\/forms\/[^/]+\/pdf$/.test(pathname);
+  if (isSessionApiRoute || isMobileApiRoute) return res;
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,8 +32,6 @@ export async function middleware(req: NextRequest) {
       },
     }
   );
-
-  const { pathname } = req.nextUrl;
 
   // 1. Check Auth
   let user = null;

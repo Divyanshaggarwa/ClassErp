@@ -9,9 +9,15 @@ const fieldWeights: Record<string, number> = {
 };
 
 export async function GET(req: Request, { params }: { params: { sessionId: string } }) {
-  const supabase = supabaseServer();
+  const supabase = supabaseServer(req);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data: requester, error: requesterError } = await supabase
+    .from("students")
+    .select("is_cr")
+    .eq("auth_user_id", user.id)
+    .single();
+  if (requesterError || !requester?.is_cr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { searchParams } = new URL(req.url);
   let fields = searchParams.get('fields')?.split(',') || ['roll', 'name', 'erp', 'status'];

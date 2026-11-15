@@ -8,6 +8,7 @@ export default function CRDashboard() {
   const router = useRouter();
   const [me, setMe] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   const [metrics, setMetrics] = useState({ totalStudents: 0, sessionsThisWeek: 0, classAvg: 0, pendingProfiles: 0 });
   const [liveSessions, setLiveSessions] = useState<any[]>([]);
@@ -15,6 +16,7 @@ export default function CRDashboard() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
+      setDataError(null);
       const { data: { user } } = await supabaseBrowser.auth.getUser();
       if (!user) return;
 
@@ -24,7 +26,7 @@ export default function CRDashboard() {
       const { count: totalStudents } = await supabaseBrowser.from("students").select("*", { count: 'exact', head: true });
       const { count: pendingProfiles } = await supabaseBrowser.from("students").select("*", { count: 'exact', head: true }).eq("profile_completed", false);
       const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-      const { count: sessionsThisWeek } = await supabaseBrowser.from("sessions").select("*", { count: 'exact', head: true }).gte("started_at", oneWeekAgo);
+      const { count: sessionsThisWeek } = await supabaseBrowser.from("sessions").select("id", { count: 'exact', head: true }).gte("started_at", oneWeekAgo);
 
       const { data: stats } = await supabaseBrowser.from("student_attendance_stats").select("*");
       let totalPct = 0, validStudents = 0;
@@ -32,19 +34,29 @@ export default function CRDashboard() {
         stats.forEach(s => { if (s.total_sessions > 0) { totalPct += s.attendance_percentage; validStudents++; } });
       }
 
-      const { data: liveData } = await supabaseBrowser.from("sessions").select("*, subjects(name)").eq("status", "live").order("started_at", { ascending: false });
+      const { data: liveData, error: liveError } = await supabaseBrowser.from("sessions").select("id, status, started_at, ends_at, subjects(name, code)").eq("status", "live").order("started_at", { ascending: false });
+      if (liveError) throw liveError;
       
       // AUTO-CLEANUP: End expired sessions in the background
       const validLive = [];
       for (const session of (liveData || [])) {
         if (new Date(session.ends_at) < new Date()) {
-          await supabaseBrowser.from("sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", session.id);
+          const { error } = await supabaseBrowser.rpc("end_session", { p_session_id: session.id });
+          if (error) throw error;
         } else {
           validLive.push(session);
         }
       }
       
-      const { data: recent } = await supabaseBrowser.from("sessions").select("*, subjects(name)").order("started_at", { ascending: false }).limit(5);
+      const { data: recent, error: recentError } = await supabaseBrowser.from("sessions").select("id, status, started_at, ends_at, subjects(name, code)").order("started_at", { ascending: false }).limit(5);
+      if (recentError) throw recentError;
+      const sessionRows = [...validLive, ...(recent || [])];
+      const sessionIds = [...new Set(sessionRows.map((session) => session.id))];
+      const { data: secrets, error: secretsError } = sessionIds.length > 0
+        ? await supabaseBrowser.from("session_secrets").select("session_id, passkey").in("session_id", sessionIds)
+        : { data: [], error: null };
+      if (secretsError) throw secretsError;
+      const passkeys = new Map((secrets || []).map((secret) => [secret.session_id, secret.passkey]));
 
       setMetrics({
         totalStudents: totalStudents || 0,
@@ -52,10 +64,11 @@ export default function CRDashboard() {
         classAvg: validStudents > 0 ? (totalPct / validStudents) : 0,
         pendingProfiles: pendingProfiles || 0,
       });
-      setLiveSessions(validLive);
-      setRecentSessions(recent || []);
+      setLiveSessions(validLive.map((session) => ({ ...session, passkey: passkeys.get(session.id) ?? "" })));
+      setRecentSessions((recent || []).map((session) => ({ ...session, passkey: passkeys.get(session.id) ?? "" })));
     } catch (err) {
       console.error(err);
+      setDataError(err instanceof Error ? err.message : "Could not load dashboard data.");
     } finally {
       setLoading(false); 
     }
@@ -90,6 +103,11 @@ export default function CRDashboard() {
           <h1 className="text-[28px] font-semibold text-text tracking-tight">Welcome back, {me.full_name.split(' ')[0]}</h1>
           <p className="text-base text-text-muted mt-1">Here is the current status of your cohort.</p>
         </div>
+        {dataError && (
+          <div role="alert" className="rounded-xl border border-danger bg-danger-soft p-3 text-sm text-danger">
+            {dataError}
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <button onClick={() => router.push("/cr/history")} className="h-10 px-4 rounded-lg bg-surface border border-border text-text text-sm font-medium flex items-center gap-2 hover:bg-surface-subtle transition-all shadow-sm">
             <span className="material-symbols-outlined text-[18px] text-text-muted">history</span> Logs

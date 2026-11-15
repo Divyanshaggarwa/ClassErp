@@ -27,19 +27,25 @@ Commit `.env.example` files, never real values.
 
 ## 3. Install and run
 ```bash
-npm install
+cd apps\mobile
+npm ci
+npx expo start --go
+```
+Scan the QR code with Expo Go on a device connected to the same network. For local Supabase:
+```bash
+cd ..\..
 npx supabase link --project-ref <ref>
 npx supabase db push            # applies supabase/migrations
 npm run db:types                # regenerates packages/shared/src/database.types.ts
 npm run seed                    # reads scripts/students.csv (gitignored)
 npm run dev:web                 # http://localhost:3000
-npm run dev:mobile              # expo start --clear
 ```
 
 ## 4. Scripts
 | Script | What it does |
 |---|---|
-| `npm run dev:web` / `dev:mobile` | Start apps |
+| `npm run dev:web` | Start the web app |
+| `npx expo start --go` (from `apps\mobile`) | Start the mobile app in Expo Go |
 | `npm run lint` / `typecheck` / `test` | Quality gates (run in CI) |
 | `npm run db:types` | Generate TS types from DB |
 | `npm run seed` / `npm run reset` | Populate / wipe auth users and cascade (**never run against production without a backup**) |

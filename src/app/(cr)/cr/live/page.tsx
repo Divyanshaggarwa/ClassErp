@@ -7,24 +7,38 @@ export default function LiveSessionHub() {
   const router = useRouter();
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabaseBrowser
-        .from("sessions")
-        .select("*, subjects(name, code)")
-        .eq("status", "live")
-        .order("started_at", { ascending: false });
+      try {
+        const { data, error: sessionsError } = await supabaseBrowser
+          .from("sessions")
+          .select("id, status, started_at, ends_at, subjects(name, code)")
+          .eq("status", "live")
+          .order("started_at", { ascending: false });
+        if (sessionsError) throw sessionsError;
 
-      // Filter out any sessions that have technically expired
-      const validLive = (data || []).filter(s => new Date(s.ends_at) > new Date());
-      
-      if (validLive.length === 1) {
-        // If exactly one session is live, auto-redirect to it
-        router.replace(`/cr/live/${validLive[0].id}`);
-      } else {
-        // If 0 or >1 sessions, show the hub
-        setSessions(validLive);
+        const validLive = (data || []).filter(s => new Date(s.ends_at) > new Date());
+        const sessionIds = validLive.map((session) => session.id);
+        const { data: secrets, error: secretsError } = sessionIds.length > 0
+          ? await supabaseBrowser.from("session_secrets").select("session_id, passkey").in("session_id", sessionIds)
+          : { data: [], error: null };
+        if (secretsError) throw secretsError;
+        const passkeys = new Map((secrets || []).map((secret) => [secret.session_id, secret.passkey]));
+        const sessionsWithPasskeys = validLive.map((session) => ({
+          ...session,
+          passkey: passkeys.get(session.id) ?? "",
+        }));
+
+        if (sessionsWithPasskeys.length === 1) {
+          router.replace(`/cr/live/${sessionsWithPasskeys[0].id}`);
+        } else {
+          setSessions(sessionsWithPasskeys);
+        }
+      } catch (loadError) {
+        setError(loadError instanceof Error ? loadError.message : "Could not load live sessions.");
+      } finally {
         setLoading(false);
       }
     })();
@@ -40,6 +54,7 @@ export default function LiveSessionHub() {
         <h1 className="text-[28px] font-semibold text-text tracking-tight">Live Sessions</h1>
         <p className="text-base text-text-muted mt-1">Manage your active attendance sessions.</p>
       </div>
+      {error && <div role="alert" className="rounded-xl border border-danger bg-danger-soft p-3 text-sm text-danger">{error}</div>}
 
       {sessions.length === 0 ? (
         <div className="p-16 rounded-2xl border border-border border-dashed bg-surface flex flex-col items-center justify-center text-center">

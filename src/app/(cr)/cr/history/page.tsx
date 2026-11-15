@@ -27,7 +27,7 @@ export default function CRHistoryPage() {
   const fetchSessions = useCallback(async () => {
     const { data } = await supabaseBrowser
       .from("sessions")
-      .select("*, subjects(name, code, faculty, faculty_whatsapp)")
+      .select("id, subject_id, status, duration_minutes, extension_minutes, started_at, ends_at, ended_at, resumed_at, resume_count, total_students, created_at, subjects(name, code, faculty, faculty_whatsapp)")
       .order("started_at", { ascending: false });
     if (data) setSessions(data);
     setLoading(false);
