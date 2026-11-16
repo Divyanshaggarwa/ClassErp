@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { getDeviceFingerprint } from "@/lib/deviceFingerprint";
+import * as Crypto from "expo-crypto";
 
 type SessionSubject = { name: string; code: string };
 type SubjectRelation = SessionSubject | SessionSubject[] | null;
@@ -58,6 +59,14 @@ function normalizeSubject(subjects: SubjectRelation): SessionSubject | null {
   return Array.isArray(subjects) ? subjects[0] ?? null : subjects;
 }
 
+async function createPasskey(): Promise<string> {
+  while (true) {
+    const bytes = await Crypto.getRandomBytesAsync(3);
+    const value = bytes[0] * 65_536 + bytes[1] * 256 + bytes[2];
+    if (value < 16_200_000) return String(100_000 + (value % 900_000));
+  }
+}
+
 export async function startLiveSession(subjectId: string, durationMinutes: number): Promise<string> {
   const cr = await requireCR();
   if (![5, 10, 15, 20, 30, 45].includes(durationMinutes)) {
@@ -100,7 +109,7 @@ export async function startLiveSession(subjectId: string, durationMinutes: numbe
   if (countError) throw countError;
 
   const endsAt = new Date(now.getTime() + durationMinutes * 60_000).toISOString();
-  const passkey = String(Math.floor(100_000 + Math.random() * 900_000));
+  const passkey = await createPasskey();
   const { data: session, error } = await supabase
     .from("sessions")
     .insert({

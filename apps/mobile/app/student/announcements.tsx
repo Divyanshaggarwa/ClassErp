@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
-import { MobilePage, EmptyState } from "@/components/ui/MobilePage";
 import { supabase } from "@/lib/supabase";
 
 type Announcement = {
@@ -13,72 +13,87 @@ type Announcement = {
   cr_name: string;
 };
 
-export default function StudentAnnouncementsScreen() {
+export default function StudentAnnouncements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAnnouncements = useCallback(async () => {
-    const { data, error: queryError } = await supabase
-      .from("announcement_feed")
-      .select("id, title, message, is_emergency, created_at, cr_name")
-      .order("created_at", { ascending: false });
-    if (queryError) setError(queryError.message);
-    else {
+  const loadData = useCallback(async () => {
+    setError(null);
+    try {
+      const { data, error: queryError } = await supabase
+        .from("announcement_feed")
+        .select("id, title, message, is_emergency, created_at, cr_name")
+        .order("created_at", { ascending: false });
+      if (queryError) throw queryError;
       setAnnouncements((data ?? []) as Announcement[]);
-      setError(null);
+    } catch (loadError) {
+      console.error("[StudentAnnouncements] Could not load announcements.", loadError);
+      setError(loadError instanceof Error ? loadError.message : "Could not load announcements.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
-  useEffect(() => { void loadAnnouncements(); }, [loadAnnouncements]);
-
   useEffect(() => {
-    const channel = supabase.channel("student-announcements")
-      .on("postgres_changes", {
-        event: "*",
-        schema: "public",
-        table: "announcements",
-      }, () => { void loadAnnouncements(); })
+    void loadData();
+    const channel = supabase.channel("public:announcements")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "announcements" }, () => { void loadData(); })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [loadAnnouncements]);
+  }, [loadData]);
+
+  if (loading) return <View className="flex-1 bg-bg items-center justify-center"><ActivityIndicator size="large" color="#4F46E5" /></View>;
 
   return (
-    <MobilePage title="Announcements" subtitle="Important updates and emergency alerts from your CR.">
-      {error && (
-        <View className="gap-2 rounded-xl border border-danger bg-danger-soft p-3">
-          <Text className="text-sm text-danger">{error}</Text>
-          <Pressable onPress={() => { void loadAnnouncements(); }}>
-            <Text className="font-semibold text-danger">Try again</Text>
-          </Pressable>
-        </View>
-      )}
-      {loading ? <ActivityIndicator size="large" color="#4F46E5" /> : announcements.length === 0 ? (
-        <EmptyState title="No announcements" message="New updates from your CR will appear here." />
-      ) : announcements.map((announcement) => (
-        <View
-          key={announcement.id}
-          className={`gap-3 rounded-2xl border p-4 ${announcement.is_emergency ? "border-danger bg-danger-soft" : "border-border bg-surface"}`}
-        >
-          <View className="flex-row items-start gap-3">
-            {announcement.is_emergency && (
-              <MaterialIcons name="warning" size={22} color="#DC2626" />
-            )}
-            <View className="flex-1 gap-1">
-              <Text className={`text-base font-bold ${announcement.is_emergency ? "text-danger" : "text-text"}`}>
-                {announcement.is_emergency ? "EMERGENCY: " : ""}{announcement.title}
+    <SafeAreaView className="flex-1 bg-bg">
+      <ScrollView className="p-4" contentContainerStyle={{ gap: 16, paddingBottom: 40 }}>
+        <Text className="text-2xl font-bold text-text">Announcements</Text>
+
+        {error && (
+          <View className="gap-2 rounded-xl border border-danger/20 bg-danger-soft p-3">
+            <Text className="text-sm text-danger">{error}</Text>
+            <Pressable onPress={() => { void loadData(); }} accessibilityRole="button">
+              <Text className="font-semibold text-danger">Retry</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {announcements.length === 0 && !error && <Text className="text-text-muted text-center mt-10">No announcements yet.</Text>}
+
+        {announcements.map((item) => {
+          const isEmergency = item.is_emergency;
+          return (
+            <View
+              key={item.id}
+              className={`p-4 rounded-2xl border ${
+                isEmergency
+                  ? 'bg-danger-soft border-danger'
+                  : 'bg-surface border-border'
+              }`}
+            >
+              <View className="flex-row items-center justify-between mb-2">
+                <View className="flex-row items-center gap-2">
+                  {isEmergency && <MaterialIcons name="warning" size={20} style={{ color: "#DC2626" }} />}
+                  <Text className={`text-lg font-bold ${isEmergency ? 'text-danger' : 'text-text'}`}>
+                    {item.title}
+                  </Text>
+                </View>
+                <Text className={`text-xs ${isEmergency ? 'text-danger font-bold' : 'text-text-muted'}`}>
+                  {new Date(item.created_at).toLocaleDateString()}
+                </Text>
+              </View>
+
+              <Text className={`text-base mb-3 ${isEmergency ? 'text-danger' : 'text-text'}`}>
+                {item.message}
               </Text>
-              <Text className={`text-sm leading-5 ${announcement.is_emergency ? "font-semibold text-danger" : "text-text"}`}>
-                {announcement.message}
+              <Text className={`text-xs mt-2 ${isEmergency ? 'text-danger font-semibold' : 'text-text-muted'}`}>
+                Posted by {item.cr_name || "CR"}
               </Text>
             </View>
-          </View>
-          <Text className={`text-xs ${announcement.is_emergency ? "text-danger" : "text-text-muted"}`}>
-            {announcement.cr_name} · {new Date(announcement.created_at).toLocaleString()}
-          </Text>
-        </View>
-      ))}
-    </MobilePage>
+          );
+        })}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

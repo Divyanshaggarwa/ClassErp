@@ -5,3 +5,7 @@ verify_jwt = true
 
 [functions.announcement-push]
 verify_jwt = false
+
+[functions.send-push]
+enabled = true
+verify_jwt = false

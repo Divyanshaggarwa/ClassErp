@@ -4,6 +4,11 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://lrxefokughcixuyomrcg.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyeGVmb2t1Z2hjaXh1eW9tcmNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0ODAzODYsImV4cCI6MjEwODA1NjM4Nn0.8pnUz9aCRY84KSerkIQ7OK69bdJjc8lVNh74eibeOuM",
+        "EXPO_PUBLIC_ERP_EMAIL_DOMAIN": "classerp.local"
       }
     }
   }

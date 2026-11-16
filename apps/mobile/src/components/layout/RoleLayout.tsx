@@ -16,6 +16,7 @@ const navigation = {
     { path: "/cr/start-session", label: "Start Session", icon: "play-circle-outline" },
     { path: "/cr/live", label: "Live Session", icon: "sensors" },
     { path: "/cr/history", label: "History", icon: "history" },
+    { path: "/cr/announcements", label: "Announcements", icon: "campaign" }, // ADDED
     { path: "/cr/students", label: "Students", icon: "groups" },
     { path: "/cr/vault", label: "Digital Vault", icon: "folder-shared" },
     { path: "/cr/forms", label: "Data Collection", icon: "assignment" },
@@ -25,7 +26,7 @@ const navigation = {
   student: [
     { path: "/student/dashboard", label: "Dashboard", icon: "dashboard" },
     { path: "/student/live", label: "Live Session", icon: "sensors" },
-    { path: "/student/announcements", label: "Announcements", icon: "campaign" },
+    { path: "/student/announcements", label: "Announcements", icon: "campaign" }, // ADDED
     { path: "/student/vault", label: "Class Vault", icon: "folder-shared" },
     { path: "/student/analytics", label: "My Analytics", icon: "bar-chart" },
     { path: "/student/forms", label: "Data Collection", icon: "assignment" },
@@ -62,11 +63,9 @@ export function RoleLayout({ role }: { role: Role }) {
           <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => setMenuOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Open navigation"
               className="h-10 w-10 items-center justify-center rounded-xl bg-surface-subtle"
             >
-              <MaterialIcons name="menu" size={23} color="#475569" />
+              <MaterialIcons name="menu" size={23} style={{ color: "#475569" }} />
             </Pressable>
             <Logo
               className="h-9 w-9"
@@ -75,9 +74,7 @@ export function RoleLayout({ role }: { role: Role }) {
           </View>
           <Pressable
             onPress={() => setMenuOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Open profile and settings"
-            className="h-10 w-10 items-center justify-center rounded-full border border-primary/20 bg-primary/10"
+            className="h-10 w-10 items-center justify-center rounded-full border border-primary bg-surface-subtle"
           >
             <Text className="font-semibold text-primary">{profile?.name?.charAt(0) ?? "U"}</Text>
           </Pressable>
@@ -91,13 +88,13 @@ export function RoleLayout({ role }: { role: Role }) {
             <View className="flex-row items-center justify-between border-b border-border px-5 py-4">
               <Logo />
               <Pressable onPress={() => setMenuOpen(false)} className="h-9 w-9 items-center justify-center rounded-full bg-surface-subtle">
-                <MaterialIcons name="close" size={20} color="#475569" />
+                <MaterialIcons name="close" size={20} style={{ color: "#475569" }} />
               </Pressable>
             </View>
 
-            <View className="mx-4 mt-4 flex-row items-center gap-3 rounded-2xl border border-border bg-surface-subtle/60 p-3">
-              <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-                <MaterialIcons name="badge" size={21} color="#4F46E5" />
+            <View className="mx-4 mt-4 flex-row items-center gap-3 rounded-2xl border border-border bg-surface-subtle p-3">
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary">
+                <MaterialIcons name="badge" size={21} style={{ color: "#FFFFFF" }} />
               </View>
               <View className="flex-1">
                 <Text numberOfLines={1} className="font-semibold text-text">{profile?.name}</Text>
@@ -113,15 +110,11 @@ export function RoleLayout({ role }: { role: Role }) {
                 return (
                   <Pressable
                     key={item.path}
-                    onPress={() => {
-                      setMenuOpen(false);
-                      router.push(item.path as any);
-                    }}
+                    onPress={() => { setMenuOpen(false); router.push(item.path as any); }}
                     className={`min-h-12 flex-row items-center gap-3 rounded-xl px-3 ${active ? "bg-primary" : "bg-transparent"}`}
                   >
-                    <MaterialIcons name={item.icon as any} size={21} color={active ? "#FFFFFF" : "#64748B"} />
+                    <MaterialIcons name={item.icon as any} size={21} style={{ color: active ? "#FFFFFF" : "#64748B" }} />
                     <Text className={`text-sm font-medium ${active ? "text-white" : "text-text-muted"}`}>{item.label}</Text>
-                    {active && <MaterialIcons name="chevron-right" size={19} color="#FFFFFF" style={{ marginLeft: "auto" }} />}
                   </Pressable>
                 );
               })}
@@ -130,18 +123,18 @@ export function RoleLayout({ role }: { role: Role }) {
             <View className="border-t border-border px-5 pt-4">
               <View className="mb-3 flex-row items-center justify-between">
                 <View className="flex-row items-center gap-3">
-                  <MaterialIcons name={isDark ? "dark-mode" : "light-mode"} size={20} color="#64748B" />
+                  <MaterialIcons name={isDark ? "dark-mode" : "light-mode"} size={20} style={{ color: "#64748B" }} />
                   <Text className="text-sm font-medium text-text">Dark mode</Text>
                 </View>
                 <Switch value={isDark} onValueChange={(value) => setPref(value ? "dark" : "light")} />
               </View>
               <Pressable onPress={() => { void handleSignOut(); }} className="mb-2 min-h-11 flex-row items-center gap-3 rounded-xl px-3">
-                <MaterialIcons name="logout" size={20} color="#DC2626" />
+                <MaterialIcons name="logout" size={20} style={{ color: "#DC2626" }} />
                 <Text className="text-sm font-semibold text-danger">Sign out</Text>
               </Pressable>
             </View>
           </SafeAreaView>
-          <Pressable accessibilityLabel="Close navigation" onPress={() => setMenuOpen(false)} className="flex-1" />
+          <Pressable onPress={() => setMenuOpen(false)} className="flex-1" />
         </View>
       </Modal>
     </>
